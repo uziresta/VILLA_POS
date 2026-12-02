@@ -16,6 +16,7 @@ import {
   Receipt,
   Settings,
   ShieldCheck,
+  Sparkles,
   Users,
   Wrench,
 } from "lucide-react";
@@ -24,6 +25,7 @@ import type { StaffProfile } from "@/lib/types";
 
 const NAV_ITEMS = [
   { href: "/", label: "Dashboard", icon: LayoutDashboard },
+  { href: "/fb-intake", label: "FB Quick Quote", icon: Sparkles },
   { href: "/calendar", label: "Calendar", icon: CalendarDays },
   { href: "/bookings", label: "Bookings", icon: ClipboardList },
   { href: "/properties", label: "Properties", icon: Building2 },
@@ -141,6 +143,13 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
             </span>
           </div>
           <div className="flex items-center gap-2">
+            <Link
+              href="/availability"
+              target="_blank"
+              className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-medium text-emerald-700 hover:bg-emerald-100"
+            >
+              Public Calendar ↗
+            </Link>
             <Link
               href="/bookings"
               className="rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700"

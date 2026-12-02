@@ -13,6 +13,7 @@ import {
 import { hasPermission } from "../rbac";
 import { buildCsv, escapeCsvCell } from "../csv";
 import { renderMessageTemplate } from "../templates";
+import { parseFbInquiryText } from "../fb-inquiry-parser";
 
 describe("Money & PHP Centavo Pricing", () => {
   it("formats and parses centavos without floating point drift", () => {
@@ -127,5 +128,29 @@ describe("Phase 2 — CSV Export & Message Templates", () => {
       booking_ref: "VPOS-202612-0001",
     });
     expect(out).toBe("Hi Alex, ref VPOS-202612-0001 ({{unknown_var}})");
+  });
+});
+
+describe("Phase 3 — FB Inquiry Parser", () => {
+  it("extracts dates, pax, PH phone, name, and unit hint from Filipino/English FB chat", () => {
+    const ref = new Date("2026-12-02T00:00:00Z");
+    const parsed = parseFbInquiryText(
+      "Hi ma'am available ba Main Villa Dec 15-17 for 8 pax? Name: Juan Cruz 0917-555-1234",
+      [{ id: "u-main", name: "Main Villa", code: "MAIN" }],
+      ref
+    );
+    expect(parsed.checkInDate).toBe("2026-12-15");
+    expect(parsed.checkOutDate).toBe("2026-12-17");
+    expect(parsed.guestCount).toBe(8);
+    expect(parsed.phone).toBe("+639175551234");
+    expect(parsed.guestName).toBe("Juan Cruz");
+    expect(parsed.unitHint).toBe("u-main");
+    expect(parsed.warnings).toHaveLength(0);
+  });
+
+  it("flags warnings when dates or contact details are missing", () => {
+    const parsed = parseFbInquiryText("Magkano po overnight stay?", [], new Date("2026-12-02T00:00:00Z"));
+    expect(parsed.checkInDate).toBeNull();
+    expect(parsed.warnings.length).toBeGreaterThanOrEqual(2);
   });
 });
