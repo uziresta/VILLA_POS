@@ -14,6 +14,7 @@ import {
   CreditCard,
   LayoutDashboard,
   LogOut,
+  Menu,
   MessageSquareText,
   Receipt,
   Settings,
@@ -21,17 +22,18 @@ import {
   Sparkles,
   Users,
   Wrench,
+  X,
 } from "lucide-react";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
 import type { StaffProfile } from "@/lib/types";
 
 const PRIMARY_NAV = [
-  { href: "/", label: "Dashboard", icon: LayoutDashboard },
-  { href: "/fb-intake", label: "FB Quick Quote", icon: Sparkles },
-  { href: "/calendar", label: "Calendar", icon: CalendarDays },
-  { href: "/bookings", label: "Bookings", icon: ClipboardList },
-  { href: "/payments", label: "Payments", icon: CreditCard },
-  { href: "/properties", label: "Gold & Green Villas", icon: Building2 },
+  { href: "/", label: "Dashboard", shortLabel: "Home", icon: LayoutDashboard },
+  { href: "/fb-intake", label: "FB Quick Quote", shortLabel: "FB Quote", icon: Sparkles },
+  { href: "/calendar", label: "Calendar", shortLabel: "Calendar", icon: CalendarDays },
+  { href: "/bookings", label: "Bookings", shortLabel: "Bookings", icon: ClipboardList },
+  { href: "/payments", label: "Payments", shortLabel: "Payments", icon: CreditCard },
+  { href: "/properties", label: "Gold & Green Villas", shortLabel: "Villas", icon: Building2 },
 ];
 
 const MORE_NAV = [
@@ -50,6 +52,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const [staff, setStaff] = useState<StaffProfile | null>(null);
   const [isDemo, setIsDemo] = useState(false);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   const isOnMorePage = MORE_NAV.some((item) => pathname.startsWith(item.href));
   const [moreOpen, setMoreOpen] = useState(isOnMorePage);
@@ -57,6 +60,10 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (isOnMorePage) setMoreOpen(true);
   }, [isOnMorePage]);
+
+  useEffect(() => {
+    setMobileMenuOpen(false);
+  }, [pathname]);
 
   useEffect(() => {
     fetch("/api/v1/me")
@@ -78,8 +85,72 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
     }
   }
 
+  function renderNavLinks() {
+    return (
+      <>
+        {PRIMARY_NAV.map(({ href, label, icon: Icon }) => {
+          const active =
+            href === "/" ? pathname === "/" : pathname.startsWith(href);
+          return (
+            <Link
+              key={href}
+              href={href}
+              onClick={() => setMobileMenuOpen(false)}
+              className={`flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition ${
+                active
+                  ? "bg-emerald-50 text-emerald-700"
+                  : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+              }`}
+            >
+              <Icon className="h-4 w-4" />
+              {label}
+            </Link>
+          );
+        })}
+
+        <div className="pt-2">
+          <button
+            type="button"
+            onClick={() => setMoreOpen((v) => !v)}
+            className="flex w-full items-center justify-between rounded-lg px-3 py-2 text-xs font-semibold uppercase tracking-wide text-slate-400 hover:bg-slate-50 hover:text-slate-600"
+          >
+            <span>More Tools</span>
+            {moreOpen ? (
+              <ChevronDown className="h-3.5 w-3.5" />
+            ) : (
+              <ChevronRight className="h-3.5 w-3.5" />
+            )}
+          </button>
+          {moreOpen && (
+            <div className="mt-1 space-y-1">
+              {MORE_NAV.map(({ href, label, icon: Icon }) => {
+                const active = pathname.startsWith(href);
+                return (
+                  <Link
+                    key={href}
+                    href={href}
+                    onClick={() => setMobileMenuOpen(false)}
+                    className={`flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition ${
+                      active
+                        ? "bg-emerald-50 text-emerald-700"
+                        : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+                    }`}
+                  >
+                    <Icon className="h-4 w-4" />
+                    {label}
+                  </Link>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      </>
+    );
+  }
+
   return (
     <div className="flex min-h-screen bg-slate-50">
+      {/* Desktop Sidebar */}
       <aside className="hidden w-64 flex-col border-r border-slate-200 bg-white md:flex">
         <div className="flex h-16 items-center gap-3 border-b border-slate-200 px-5">
           <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-emerald-600 text-white">
@@ -94,60 +165,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
         </div>
 
         <nav className="flex-1 space-y-1 overflow-y-auto p-3">
-          {PRIMARY_NAV.map(({ href, label, icon: Icon }) => {
-            const active =
-              href === "/" ? pathname === "/" : pathname.startsWith(href);
-            return (
-              <Link
-                key={href}
-                href={href}
-                className={`flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition ${
-                  active
-                    ? "bg-emerald-50 text-emerald-700"
-                    : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
-                }`}
-              >
-                <Icon className="h-4 w-4" />
-                {label}
-              </Link>
-            );
-          })}
-
-          <div className="pt-2">
-            <button
-              type="button"
-              onClick={() => setMoreOpen((v) => !v)}
-              className="flex w-full items-center justify-between rounded-lg px-3 py-2 text-xs font-semibold uppercase tracking-wide text-slate-400 hover:bg-slate-50 hover:text-slate-600"
-            >
-              <span>More Tools</span>
-              {moreOpen ? (
-                <ChevronDown className="h-3.5 w-3.5" />
-              ) : (
-                <ChevronRight className="h-3.5 w-3.5" />
-              )}
-            </button>
-            {moreOpen && (
-              <div className="mt-1 space-y-1">
-                {MORE_NAV.map(({ href, label, icon: Icon }) => {
-                  const active = pathname.startsWith(href);
-                  return (
-                    <Link
-                      key={href}
-                      href={href}
-                      className={`flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition ${
-                        active
-                          ? "bg-emerald-50 text-emerald-700"
-                          : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
-                      }`}
-                    >
-                      <Icon className="h-4 w-4" />
-                      {label}
-                    </Link>
-                  );
-                })}
-              </div>
-            )}
-          </div>
+          {renderNavLinks()}
         </nav>
 
         <div className="border-t border-slate-200 p-4">
@@ -173,10 +191,63 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
         </div>
       </aside>
 
+      {/* Mobile Slide-Over Drawer */}
+      {mobileMenuOpen && (
+        <div
+          className="fixed inset-0 z-50 flex md:hidden"
+          role="dialog"
+          aria-modal="true"
+        >
+          <div
+            className="fixed inset-0 bg-slate-900/50"
+            onClick={() => setMobileMenuOpen(false)}
+          />
+          <aside className="relative z-10 flex w-72 max-w-[82vw] flex-col bg-white shadow-2xl">
+            <div className="flex h-16 items-center justify-between border-b border-slate-200 px-4">
+              <div className="flex items-center gap-2.5">
+                <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-600 text-white">
+                  <Building2 className="h-4 w-4" />
+                </div>
+                <span className="text-sm font-bold text-slate-900">
+                  Gold &amp; Green Villas
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setMobileMenuOpen(false)}
+                aria-label="Close menu"
+                className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+            <nav className="flex-1 space-y-1 overflow-y-auto p-3">
+              {renderNavLinks()}
+            </nav>
+            <div className="border-t border-slate-200 p-4">
+              <button
+                onClick={handleSignOut}
+                className="flex w-full items-center justify-center gap-2 rounded-lg border border-slate-200 px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-100"
+              >
+                <LogOut className="h-3.5 w-3.5" />
+                Sign out
+              </button>
+            </div>
+          </aside>
+        </div>
+      )}
+
       <div className="flex flex-1 flex-col">
-        <header className="flex h-16 items-center justify-between border-b border-slate-200 bg-white px-6">
-          <div className="flex items-center gap-2 md:hidden">
-            <Building2 className="h-5 w-5 text-emerald-600" />
+        <header className="flex h-16 items-center justify-between border-b border-slate-200 bg-white px-4 sm:px-6">
+          <div className="flex items-center gap-2.5 md:hidden">
+            <button
+              type="button"
+              onClick={() => setMobileMenuOpen(true)}
+              aria-label="Open menu"
+              className="rounded-lg border border-slate-200 p-2 text-slate-700 hover:bg-slate-100"
+            >
+              <Menu className="h-4 w-4" />
+            </button>
             <span className="font-bold text-slate-900">Gold &amp; Green</span>
           </div>
           <div className="hidden items-center gap-3 text-sm text-slate-500 md:flex">
@@ -194,20 +265,40 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
             <Link
               href="/availability"
               target="_blank"
-              className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-medium text-emerald-700 hover:bg-emerald-100"
+              className="rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1.5 text-xs font-medium text-emerald-700 hover:bg-emerald-100"
             >
-              Public Calendar ↗
+              Public ↗
             </Link>
             <Link
               href="/bookings?new=1"
               className="rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700"
             >
-              + New Booking
+              + Book
             </Link>
           </div>
         </header>
 
-        <main className="flex-1 p-6">{children}</main>
+        <main className="flex-1 p-4 pb-24 sm:p-6 md:pb-6">{children}</main>
+
+        {/* Mobile Bottom Navigation Bar */}
+        <nav className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-5 border-t border-slate-200 bg-white/95 backdrop-blur-xs md:hidden">
+          {PRIMARY_NAV.slice(0, 5).map(({ href, shortLabel, icon: Icon }) => {
+            const active =
+              href === "/" ? pathname === "/" : pathname.startsWith(href);
+            return (
+              <Link
+                key={href}
+                href={href}
+                className={`flex flex-col items-center justify-center py-2 text-[10px] font-semibold ${
+                  active ? "text-emerald-700" : "text-slate-500"
+                }`}
+              >
+                <Icon className="mb-0.5 h-4 w-4" />
+                {shortLabel}
+              </Link>
+            );
+          })}
+        </nav>
       </div>
     </div>
   );
