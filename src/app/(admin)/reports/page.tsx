@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { Download } from "lucide-react";
+import { RevenueCharts } from "@/components/RevenueChart";
 import { downloadCsv } from "@/lib/csv";
 import { formatPhp } from "@/lib/money";
 
@@ -85,8 +86,10 @@ export default function ReportsPage() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900">Financial Reports & NOI</h1>
-          <p className="text-sm text-slate-500">
+          <h1 className="font-display text-3xl font-bold text-[#1C1917]">
+            Financial Reports &amp; NOI
+          </h1>
+          <p className="text-sm text-stone-500">
             Revenue vs. Refunds vs. Operating Expenses and Estimated Net Operating Income (PHP).
           </p>
         </div>
@@ -138,11 +141,21 @@ export default function ReportsPage() {
             <StatCard
               label="Estimated NOI"
               value={formatPhp(report.estimated_noi_centavos)}
-              accent={report.estimated_noi_centavos >= 0 ? "text-emerald-700" : "text-rose-700"}
+              accent={report.estimated_noi_centavos >= 0 ? "text-[#0F766E]" : "text-rose-700"}
             />
           </div>
 
-          <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white">
+          <RevenueCharts
+            grossCentavos={report.gross_collected_centavos}
+            refundsCentavos={report.total_refunds_centavos}
+            netRevenueCentavos={report.net_revenue_centavos}
+            expensesCentavos={report.total_expenses_centavos}
+            noiCentavos={report.estimated_noi_centavos}
+            byProperty={report.by_property}
+            expensesByCategory={report.expenses_by_category ?? []}
+          />
+
+          <div className="overflow-x-auto rounded-2xl border border-stone-200 bg-white">
             <table className="w-full text-left text-sm">
               <thead className="bg-slate-50 text-xs uppercase text-slate-500">
                 <tr>
