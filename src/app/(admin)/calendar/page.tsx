@@ -1,7 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Ban, CheckCircle2, Info, Trash2 } from "lucide-react";
+import Link from "next/link";
+import { Ban, CalendarPlus, CheckCircle2, Info, Trash2 } from "lucide-react";
 import { BookingStatusBadge } from "@/components/StatusBadge";
 import type { Booking, CalendarBlock, Property } from "@/lib/types";
 
@@ -203,10 +204,10 @@ export default function CalendarPage() {
             onChange={(e) => setSelectedUnitId(e.target.value)}
             className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
           >
-            <option value="all">All Units ({allUnits.length})</option>
+            <option value="all">Both Villas ({allUnits.length})</option>
             {allUnits.map((u) => (
               <option key={u.id} value={u.id}>
-                {u.propertyName} — {u.name}
+                {u.name}
               </option>
             ))}
           </select>
@@ -332,7 +333,7 @@ export default function CalendarPage() {
               >
                 <div className="flex items-center justify-between gap-2">
                   <div className="font-semibold text-slate-900">
-                    {item.unit.propertyName} — {item.unit.name}
+                    {item.unit.name}
                   </div>
                   {item.state === "available" ? (
                     <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] font-semibold text-emerald-800">
@@ -354,6 +355,14 @@ export default function CalendarPage() {
                   <div className="mt-2 rounded-md border border-amber-200 bg-amber-50 px-2.5 py-1 text-[11px] font-semibold text-amber-800">
                     Same-Day Turnover (11:00 AM → 2:00 PM • 3h cleaning • No late checkout)
                   </div>
+                )}
+                {item.state === "available" && (
+                  <Link
+                    href={`/bookings?new=1&unit_id=${item.unit.id}&check_in=${selectedDate}`}
+                    className="mt-2 inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700"
+                  >
+                    <CalendarPlus className="h-3.5 w-3.5" /> Book {item.unit.name.split(" (")[0]} →
+                  </Link>
                 )}
                 {item.block && (
                   <button

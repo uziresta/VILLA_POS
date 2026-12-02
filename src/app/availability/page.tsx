@@ -143,10 +143,10 @@ export default function PublicAvailabilityPage() {
                 }`}
               >
                 <div className="font-semibold text-slate-900">
-                  {u.property_name} — {u.unit_name}
+                  {u.unit_name}
                 </div>
                 <div className="mt-1 text-xs text-slate-500">
-                  Up to {u.max_guests} guests • {u.bedrooms} BR • {u.bathrooms} BA
+                  {u.bedrooms} Rooms • {u.bathrooms} Baths • Up to {u.max_guests} pax
                 </div>
                 <div className="mt-2 text-xs font-semibold text-emerald-700">
                   From {formatPhp(u.base_nightly_rate_centavos)}/night
@@ -161,7 +161,7 @@ export default function PublicAvailabilityPage() {
           <div className="rounded-2xl border border-slate-200 bg-white p-5">
             <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
               <h2 className="text-base font-semibold text-slate-900">
-                {selectedUnit.property_name} — {selectedUnit.unit_name}
+                {selectedUnit.unit_name}
               </h2>
               <div className="flex items-center gap-4 text-xs text-slate-600">
                 <span className="inline-flex items-center gap-1.5">

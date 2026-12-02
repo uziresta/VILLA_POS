@@ -169,7 +169,7 @@ export default function FbIntakePage() {
 
   function loadSample() {
     setRawText(
-      "Hi ma'am available ba Main Villa Dec 15-17 for 8 pax? Name: Juan Cruz 0917-555-1234"
+      "Hi ma'am available ba Gold Villa Dec 15-16 for 20 pax? Name: Juan Cruz 0917-555-1234"
     );
   }
 

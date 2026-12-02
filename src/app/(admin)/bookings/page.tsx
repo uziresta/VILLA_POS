@@ -23,18 +23,42 @@ export default function BookingsPage() {
     appliedTierLabel: string | null;
   } | null>(null);
 
+  const [guestMode, setGuestMode] = useState<"new" | "existing">("new");
   const [form, setForm] = useState({
     rentable_unit_id: "",
     guest_id: "",
+    new_guest_name: "",
+    new_guest_phone: "",
     status: "pending",
-    source: "direct",
+    source: "facebook",
     check_in_date: "",
     check_out_date: "",
-    guest_count: "2",
+    guest_count: "10",
     deposit_php: "0",
     early_late_note: "",
     special_requests: "",
   });
+
+  // Pre-fill from Calendar "Book This Date" link or "+ New Booking" button
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("new") === "1") {
+      setShowForm(true);
+      const unitId = params.get("unit_id") ?? "";
+      const checkIn = params.get("check_in") ?? "";
+      let checkOut = "";
+      if (checkIn && /^\d{4}-\d{2}-\d{2}$/.test(checkIn)) {
+        const d = new Date(`${checkIn}T00:00:00Z`);
+        d.setUTCDate(d.getUTCDate() + 1);
+        checkOut = d.toISOString().slice(0, 10);
+      }
+      setForm((prev) => ({
+        ...prev,
+        ...(unitId ? { rentable_unit_id: unitId } : {}),
+        ...(checkIn ? { check_in_date: checkIn, check_out_date: checkOut } : {}),
+      }));
+    }
+  }, []);
 
   const load = useCallback(async () => {
     setError(null);
@@ -66,25 +90,65 @@ export default function BookingsPage() {
     (p.rentable_units ?? []).map((u) => ({ ...u, propertyName: p.name }))
   );
 
-  async function checkAvailability() {
-    if (!form.rentable_unit_id || !form.check_in_date || !form.check_out_date) return;
-    const res = await fetch(
-      `/api/v1/availability/check?unit_id=${form.rentable_unit_id}&check_in=${form.check_in_date}&check_out=${form.check_out_date}&guest_count=${form.guest_count || 10}`
-    );
-    const json = await res.json();
-    if (res.ok && json.data) {
-      setQuoteInfo({
-        available: json.data.available,
-        totalCentavos: json.data.quote.totalAmountCentavos,
-        nights: json.data.quote.nights,
-        appliedTierLabel: json.data.quote.appliedTierLabel ?? null,
-      });
+  // Auto-check availability & live pax-tier price whenever villa, dates, or pax change
+  useEffect(() => {
+    if (
+      !showForm ||
+      !form.rentable_unit_id ||
+      !form.check_in_date ||
+      !form.check_out_date ||
+      form.check_out_date <= form.check_in_date
+    ) {
+      setQuoteInfo(null);
+      return;
     }
-  }
+    let cancelled = false;
+    fetch(
+      `/api/v1/availability/check?unit_id=${form.rentable_unit_id}&check_in=${form.check_in_date}&check_out=${form.check_out_date}&guest_count=${form.guest_count || 10}`
+    )
+      .then((res) => res.json().then((json) => ({ ok: res.ok, json })))
+      .then(({ ok, json }) => {
+        if (!cancelled && ok && json.data) {
+          setQuoteInfo({
+            available: json.data.available,
+            totalCentavos: json.data.quote.totalAmountCentavos,
+            nights: json.data.quote.nights,
+            appliedTierLabel: json.data.quote.appliedTierLabel ?? null,
+          });
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [showForm, form.rentable_unit_id, form.check_in_date, form.check_out_date, form.guest_count]);
 
   async function handleCreateBooking(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
+
+    let guestId = form.guest_id;
+    if (guestMode === "new") {
+      if (!form.new_guest_name.trim() || !form.new_guest_phone.trim()) {
+        setError("Please enter the guest's name and phone number.");
+        return;
+      }
+      const gRes = await fetch("/api/v1/guests", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          full_name: form.new_guest_name.trim(),
+          phone: form.new_guest_phone.trim(),
+        }),
+      });
+      const gJson = await gRes.json();
+      if (!gRes.ok) {
+        setError(gJson?.error?.message ?? "Failed to create guest");
+        return;
+      }
+      guestId = gJson.data.id;
+    }
+
     const res = await fetch("/api/v1/bookings", {
       method: "POST",
       headers: {
@@ -93,7 +157,7 @@ export default function BookingsPage() {
       },
       body: JSON.stringify({
         rentable_unit_id: form.rentable_unit_id,
-        guest_id: form.guest_id,
+        guest_id: guestId,
         status: form.status,
         source: form.source,
         check_in_date: form.check_in_date,
@@ -111,6 +175,13 @@ export default function BookingsPage() {
     }
     setShowForm(false);
     setQuoteInfo(null);
+    setForm((prev) => ({
+      ...prev,
+      new_guest_name: "",
+      new_guest_phone: "",
+      early_late_note: "",
+      special_requests: "",
+    }));
     load();
   }
 
@@ -197,47 +268,90 @@ export default function BookingsPage() {
           onSubmit={handleCreateBooking}
           className="grid gap-3 rounded-xl border border-slate-200 bg-white p-5 sm:grid-cols-3"
         >
-          <div className="text-sm font-semibold text-slate-900 sm:col-span-3">
-            Create Manual Booking
+          <div className="flex flex-wrap items-center justify-between gap-2 sm:col-span-3">
+            <span className="text-sm font-semibold text-slate-900">
+              1-Step Fast Booking (2:00 PM Check-in / 11:00 AM Check-out)
+            </span>
+            <div className="inline-flex rounded-lg border border-slate-200 bg-slate-50 p-0.5 text-xs">
+              <button
+                type="button"
+                onClick={() => setGuestMode("new")}
+                className={`rounded-md px-2.5 py-1 font-semibold ${
+                  guestMode === "new" ? "bg-white text-emerald-700 shadow-xs" : "text-slate-500"
+                }`}
+              >
+                New Guest
+              </button>
+              <button
+                type="button"
+                onClick={() => setGuestMode("existing")}
+                className={`rounded-md px-2.5 py-1 font-semibold ${
+                  guestMode === "existing" ? "bg-white text-emerald-700 shadow-xs" : "text-slate-500"
+                }`}
+              >
+                Repeat Guest
+              </button>
+            </div>
           </div>
+
           <select
             required
             value={form.rentable_unit_id}
             onChange={(e) => setForm({ ...form, rentable_unit_id: e.target.value })}
             className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
           >
-            <option value="">Select Property / Unit...</option>
+            <option value="">Select Villa...</option>
             {allUnits.map((u) => (
               <option key={u.id} value={u.id}>
-                {u.propertyName} — {u.name} (Max {u.max_guests})
+                {u.name} (Max {u.max_guests} pax)
               </option>
             ))}
           </select>
-          <select
-            required
-            value={form.guest_id}
-            onChange={(e) => setForm({ ...form, guest_id: e.target.value })}
-            className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
-          >
-            <option value="">Select Guest...</option>
-            {guests.map((g) => (
-              <option key={g.id} value={g.id}>
-                {g.full_name} ({g.phone || g.email})
-              </option>
-            ))}
-          </select>
-          <select
-            value={form.source}
-            onChange={(e) => setForm({ ...form, source: e.target.value })}
-            className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
-          >
-            <option value="direct">Direct</option>
-            <option value="walk_in">Walk-in</option>
-            <option value="airbnb">Airbnb</option>
-            <option value="booking_com">Booking.com</option>
-            <option value="facebook">Facebook</option>
-            <option value="phone">Phone</option>
-          </select>
+
+          {guestMode === "new" ? (
+            <>
+              <input
+                required
+                placeholder="Guest Full Name (from FB)"
+                value={form.new_guest_name}
+                onChange={(e) => setForm({ ...form, new_guest_name: e.target.value })}
+                className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
+              />
+              <input
+                required
+                placeholder="Guest Phone (e.g. 0917...)"
+                value={form.new_guest_phone}
+                onChange={(e) => setForm({ ...form, new_guest_phone: e.target.value })}
+                className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
+              />
+            </>
+          ) : (
+            <>
+              <select
+                required
+                value={form.guest_id}
+                onChange={(e) => setForm({ ...form, guest_id: e.target.value })}
+                className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
+              >
+                <option value="">Select Repeat Guest...</option>
+                {guests.map((g) => (
+                  <option key={g.id} value={g.id}>
+                    {g.full_name} ({g.phone || g.email})
+                  </option>
+                ))}
+              </select>
+              <select
+                value={form.source}
+                onChange={(e) => setForm({ ...form, source: e.target.value })}
+                className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
+              >
+                <option value="facebook">Facebook</option>
+                <option value="direct">Direct</option>
+                <option value="walk_in">Walk-in</option>
+                <option value="phone">Phone</option>
+              </select>
+            </>
+          )}
           <input
             required
             type="date"
@@ -287,13 +401,16 @@ export default function BookingsPage() {
             onChange={(e) => setForm({ ...form, deposit_php: e.target.value })}
             className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
           />
-          <button
-            type="button"
-            onClick={checkAvailability}
-            className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-700 hover:bg-emerald-100"
+          <select
+            value={form.source}
+            onChange={(e) => setForm({ ...form, source: e.target.value })}
+            className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
           >
-            Check Availability & Quote
-          </button>
+            <option value="facebook">Source: Facebook</option>
+            <option value="direct">Source: Direct</option>
+            <option value="walk_in">Source: Walk-in</option>
+            <option value="phone">Source: Phone</option>
+          </select>
 
           <input
             placeholder="Early Check-in / Late Check-out note (optional)"
