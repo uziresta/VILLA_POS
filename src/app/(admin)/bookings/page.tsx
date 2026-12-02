@@ -1,9 +1,10 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { Download, Plus, RefreshCw } from "lucide-react";
+import { Download, FileText, Plus, RefreshCw } from "lucide-react";
 import { downloadCsv } from "@/lib/csv";
 import { formatPhp, pesosToCentavos } from "@/lib/money";
+import { BookingReceiptModal } from "@/components/BookingReceiptModal";
 import { BookingStatusBadge, PaymentStatusBadge } from "@/components/StatusBadge";
 import type { Booking, BookingStatus, Guest, Property } from "@/lib/types";
 
@@ -13,6 +14,7 @@ export default function BookingsPage() {
   const [guests, setGuests] = useState<Guest[]>([]);
   const [statusFilter, setStatusFilter] = useState("");
   const [showForm, setShowForm] = useState(false);
+  const [slipBooking, setSlipBooking] = useState<Booking | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [quoteInfo, setQuoteInfo] = useState<{
     available: boolean;
@@ -373,6 +375,13 @@ export default function BookingsPage() {
                   </td>
                   <td className="px-4 py-3">
                     <div className="flex flex-wrap gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => setSlipBooking(b)}
+                        className="inline-flex items-center gap-1 rounded border border-slate-200 bg-white px-2 py-1 text-xs font-medium text-slate-700 hover:bg-slate-100"
+                      >
+                        <FileText className="h-3 w-3" /> Slip
+                      </button>
                       {(b.status === "inquiry" || b.status === "pending") && (
                         <button
                           onClick={() => transitionStatus(b.id, "confirmed")}
@@ -415,6 +424,13 @@ export default function BookingsPage() {
           </tbody>
         </table>
       </div>
+
+      {slipBooking && (
+        <BookingReceiptModal
+          booking={slipBooking}
+          onClose={() => setSlipBooking(null)}
+        />
+      )}
     </div>
   );
 }
