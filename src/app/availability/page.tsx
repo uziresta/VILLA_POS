@@ -4,6 +4,8 @@ import { useCallback, useEffect, useState } from "react";
 import {
   Camera,
   Check,
+  ChevronLeft,
+  ChevronRight,
   Clock,
   Copy,
   Home,
@@ -47,6 +49,12 @@ function getMonthMeta(ym: string) {
     timeZone: "UTC",
   }).format(new Date(Date.UTC(y, m - 1, 1)));
   return { start, end, daysInMonth, firstWeekday, monthLabel, year: y, monthNum: m };
+}
+
+function shiftMonth(ym: string, delta: number): string {
+  const [y, m] = ym.split("-").map(Number);
+  const d = new Date(Date.UTC(y, m - 1 + delta, 1));
+  return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}`;
 }
 
 export default function PublicAvailabilityPage() {
@@ -209,12 +217,25 @@ export default function PublicAvailabilityPage() {
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
-              <input
-                type="month"
-                value={month}
-                onChange={(e) => setMonth(e.target.value)}
-                className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium"
-              />
+              <div className="inline-flex items-center rounded-lg border border-slate-200 bg-slate-50 p-0.5">
+                <button
+                  type="button"
+                  onClick={() => setMonth((m) => shiftMonth(m, -1))}
+                  className="rounded-md p-1 text-slate-600 hover:bg-white"
+                  aria-label="Previous month"
+                >
+                  <ChevronLeft className="h-3.5 w-3.5" />
+                </button>
+                <span className="px-2 text-xs font-bold text-slate-700">{monthLabel}</span>
+                <button
+                  type="button"
+                  onClick={() => setMonth((m) => shiftMonth(m, 1))}
+                  className="rounded-md p-1 text-slate-600 hover:bg-white"
+                  aria-label="Next month"
+                >
+                  <ChevronRight className="h-3.5 w-3.5" />
+                </button>
+              </div>
               <button
                 type="button"
                 onClick={copyFbCaption}
