@@ -238,47 +238,51 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
       )}
 
       <div className="flex flex-1 flex-col">
-        <header className="flex h-16 items-center justify-between border-b border-slate-200 bg-white px-4 sm:px-6">
+        <header className="sticky top-0 z-30 flex h-16 items-center justify-between border-b border-stone-200/80 bg-[#FAFAF9]/90 px-4 backdrop-blur-md sm:px-8">
           <div className="flex items-center gap-2.5 md:hidden">
             <button
               type="button"
               onClick={() => setMobileMenuOpen(true)}
               aria-label="Open menu"
-              className="rounded-lg border border-slate-200 p-2 text-slate-700 hover:bg-slate-100"
+              className="rounded-lg border border-stone-200 bg-white p-2 text-stone-700 hover:bg-stone-100"
             >
               <Menu className="h-4 w-4" />
             </button>
-            <span className="font-bold text-slate-900">Gold &amp; Green</span>
+            <span className="font-display text-base font-bold text-[#1C1917]">
+              Gold &amp; Green
+            </span>
           </div>
-          <div className="hidden items-center gap-3 text-sm text-slate-500 md:flex">
+          <div className="hidden items-center gap-3 text-xs text-stone-500 md:flex">
             {isDemo && (
-              <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-semibold text-amber-800">
-                DEMO MODE (Synthetic Data)
+              <span className="rounded-full border border-amber-300/70 bg-amber-50 px-2.5 py-0.5 text-[11px] font-semibold text-amber-900">
+                Demo Mode
               </span>
             )}
             <span>
-              Check-in <span className="font-medium text-slate-700">2:00 PM</span> • Check-out{" "}
-              <span className="font-medium text-slate-700">11:00 AM</span>
+              22-Hour Stay • <strong className="font-semibold text-stone-700">2:00 PM</strong> In /{" "}
+              <strong className="font-semibold text-stone-700">11:00 AM</strong> Out
             </span>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2.5">
             <Link
               href="/availability"
               target="_blank"
-              className="rounded-lg border border-amber-300/80 bg-amber-50 px-2.5 py-1.5 text-xs font-semibold text-amber-900 hover:bg-amber-100"
+              className="rounded-full border border-stone-300 bg-white px-3.5 py-1.5 text-xs font-semibold text-[#1C1917] transition hover:border-amber-400 hover:bg-amber-50"
             >
               FB Poster ↗
             </Link>
             <Link
               href="/bookings?new=1"
-              className="rounded-lg bg-[#0F766E] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#115E59]"
+              className="rounded-full bg-[#1C1917] px-4 py-1.5 text-xs font-semibold text-white transition hover:bg-stone-800"
             >
-              + Book
+              + New Booking
             </Link>
           </div>
         </header>
 
-        <main className="flex-1 p-4 pb-24 sm:p-6 md:pb-6">{children}</main>
+        <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-6 pb-24 sm:px-8 sm:py-8 md:pb-10">
+          {children}
+        </main>
 
         {/* Mobile Bottom Navigation Bar */}
         <nav className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-5 border-t border-slate-200 bg-white/95 backdrop-blur-xs md:hidden">

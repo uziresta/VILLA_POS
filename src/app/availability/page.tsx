@@ -6,11 +6,7 @@ import {
   Check,
   ChevronLeft,
   ChevronRight,
-  Clock,
   Copy,
-  Home,
-  Sparkles,
-  Users,
 } from "lucide-react";
 import { computeBookingQuote, formatPhp } from "@/lib/money";
 import type { PaxPricingTier } from "@/lib/types";
@@ -48,7 +44,7 @@ function getMonthMeta(ym: string) {
     year: "numeric",
     timeZone: "UTC",
   }).format(new Date(Date.UTC(y, m - 1, 1)));
-  return { start, end, daysInMonth, firstWeekday, monthLabel, year: y, monthNum: m };
+  return { start, end, daysInMonth, firstWeekday, monthLabel };
 }
 
 function shiftMonth(ym: string, delta: number): string {
@@ -100,14 +96,7 @@ export default function PublicAvailabilityPage() {
   }
 
   const isGoldVilla = selectedUnit?.unit_name.toLowerCase().includes("gold");
-  const bannerGradient = isGoldVilla
-    ? "from-[#1C1917] via-[#78350F] to-[#A16207]"
-    : "from-[#1C1917] via-[#134E4A] to-[#0F766E]";
-  const accentPill = isGoldVilla
-    ? "bg-amber-400/15 text-amber-100 border-amber-300/35"
-    : "bg-teal-400/15 text-teal-100 border-teal-300/35";
 
-  // Build list of open dates for 1-click FB post caption
   const openDays: number[] = [];
   if (selectedUnit) {
     for (let day = 1; day <= daysInMonth; day++) {
@@ -125,14 +114,14 @@ export default function PublicAvailabilityPage() {
               (t) =>
                 `• ${t.label}: ${formatPhp(t.weekday_rate_centavos)}${
                   t.weekend_rate_centavos
-                    ? ` (Wknd ${formatPhp(t.weekend_rate_centavos)})`
+                    ? ` (Fri–Sat ${formatPhp(t.weekend_rate_centavos)})`
                     : ""
                 }`
             )
             .join("\n")
         : `• Overnight Rate: ${formatPhp(selectedUnit.base_nightly_rate_centavos)}`;
 
-    const caption = `${monthLabel.toUpperCase()} AVAILABILITY — ${selectedUnit.unit_name}\n(${selectedUnit.bedrooms} Rooms • Up to ${selectedUnit.max_guests} Pax • 22-Hour Stay: 2:00 PM Check-in / 11:00 AM Check-out)\n\nOPEN DATES: ${
+    const caption = `${monthLabel.toUpperCase()} AVAILABILITY — ${selectedUnit.unit_name}\n(${selectedUnit.bedrooms} Rooms • Up to ${selectedUnit.max_guests} Pax • 22-Hour Stay: 2:00 PM In / 11:00 AM Out)\n\nOPEN DATES: ${
       openDays.length > 0 ? openDays.join(", ") : "Fully Booked"
     }\n\nRATES:\n${tiersText}\n\nMessage us here on Facebook to reserve your date!`;
 
@@ -178,22 +167,22 @@ export default function PublicAvailabilityPage() {
   }).format(now);
 
   return (
-    <div className="min-h-screen bg-[#FAFAF9] px-4 py-6">
-      <div className="mx-auto max-w-3xl space-y-5">
-        {/* Controls Toolbar (hidden in FB Screenshot Mode, except exit pill) */}
+    <div className="min-h-screen bg-[#F5F4F0] px-4 py-8">
+      <div className="mx-auto max-w-xl space-y-6">
+        {/* Clean Floating Toolbar (hidden in FB Screenshot Mode) */}
         {screenshotMode ? (
-          <div className="flex justify-end">
+          <div className="flex justify-center">
             <button
               type="button"
               onClick={() => setScreenshotMode(false)}
-              className="rounded-full bg-slate-900/80 px-4 py-1.5 text-xs font-semibold text-white shadow hover:bg-slate-900"
+              className="rounded-full bg-[#1C1917] px-4 py-1.5 text-xs font-semibold text-white shadow-md hover:bg-stone-800"
             >
               Exit Screenshot Mode
             </button>
           </div>
         ) : (
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-xs">
-            <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-full border border-stone-200 bg-white px-3 py-2 shadow-2xs">
+            <div className="flex items-center gap-1">
               {units.map((u) => {
                 const active = selectedUnit?.id === u.id;
                 const gold = u.unit_name.toLowerCase().includes("gold");
@@ -202,35 +191,37 @@ export default function PublicAvailabilityPage() {
                     key={u.id}
                     type="button"
                     onClick={() => setSelectedUnitId(u.id)}
-                    className={`rounded-xl px-3.5 py-2 text-xs font-bold transition ${
+                    className={`rounded-full px-3.5 py-1.5 text-xs font-semibold transition ${
                       active
                         ? gold
-                          ? "bg-amber-500 text-white shadow-xs"
-                          : "bg-emerald-600 text-white shadow-xs"
-                        : "border border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100"
+                          ? "bg-[#A16207] text-white"
+                          : "bg-[#0F766E] text-white"
+                        : "text-stone-600 hover:bg-stone-100"
                     }`}
                   >
-                    {u.unit_name}
+                    {u.unit_name.split(" (")[0]}
                   </button>
                 );
               })}
             </div>
 
-            <div className="flex flex-wrap items-center gap-2">
-              <div className="inline-flex items-center rounded-lg border border-slate-200 bg-slate-50 p-0.5">
+            <div className="flex items-center gap-1.5">
+              <div className="inline-flex items-center rounded-full border border-stone-200 bg-stone-50 px-1 py-0.5">
                 <button
                   type="button"
                   onClick={() => setMonth((m) => shiftMonth(m, -1))}
-                  className="rounded-md p-1 text-slate-600 hover:bg-white"
+                  className="rounded-full p-1 text-stone-600 hover:bg-white"
                   aria-label="Previous month"
                 >
                   <ChevronLeft className="h-3.5 w-3.5" />
                 </button>
-                <span className="px-2 text-xs font-bold text-slate-700">{monthLabel}</span>
+                <span className="px-2 text-[11px] font-semibold text-stone-700">
+                  {monthLabel.split(" ")[0]}
+                </span>
                 <button
                   type="button"
                   onClick={() => setMonth((m) => shiftMonth(m, 1))}
-                  className="rounded-md p-1 text-slate-600 hover:bg-white"
+                  className="rounded-full p-1 text-stone-600 hover:bg-white"
                   aria-label="Next month"
                 >
                   <ChevronRight className="h-3.5 w-3.5" />
@@ -239,98 +230,81 @@ export default function PublicAvailabilityPage() {
               <button
                 type="button"
                 onClick={copyFbCaption}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100"
+                className="inline-flex items-center gap-1 rounded-full border border-stone-200 px-3 py-1.5 text-[11px] font-semibold text-stone-700 hover:bg-stone-100"
               >
                 {copiedCaption ? (
-                  <Check className="h-3.5 w-3.5 text-emerald-600" />
+                  <Check className="h-3 w-3 text-[#0F766E]" />
                 ) : (
-                  <Copy className="h-3.5 w-3.5" />
+                  <Copy className="h-3 w-3" />
                 )}
-                {copiedCaption ? "Caption Copied!" : "Copy FB Caption"}
+                {copiedCaption ? "Copied" : "Caption"}
               </button>
               <button
                 type="button"
                 onClick={() => setScreenshotMode(true)}
-                className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-slate-800"
+                className="inline-flex items-center gap-1 rounded-full bg-[#1C1917] px-3 py-1.5 text-[11px] font-semibold text-white hover:bg-stone-800"
               >
-                <Camera className="h-3.5 w-3.5" /> FB Screenshot Mode
+                <Camera className="h-3 w-3" /> Screenshot
               </button>
             </div>
           </div>
         )}
 
         {/* ================================================================
-            FACEBOOK-READY AVAILABILITY POSTER CARD
+            EDITORIAL FACEBOOK 4:5 PORTRAIT POSTER CARD
            ================================================================ */}
         {selectedUnit && (
-          <div className="overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-xl">
-            {/* Branded Luxury Header */}
-            <div className={`bg-gradient-to-br ${bannerGradient} px-6 py-7 text-white`}>
-              <div className="flex flex-wrap items-start justify-between gap-4">
-                <div>
-                  <div className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-[0.2em] text-amber-200/90">
-                    <Sparkles className="h-3.5 w-3.5" /> {businessName} • Live Availability
-                  </div>
-                  <h1 className="font-display mt-1.5 text-3xl font-bold tracking-tight sm:text-4xl">
-                    {selectedUnit.unit_name}
-                  </h1>
-                  <div className="mt-2.5 flex flex-wrap gap-2 text-xs font-semibold">
-                    <span className={`inline-flex items-center gap-1 rounded-full border px-3 py-1 ${accentPill}`}>
-                      <Home className="h-3.5 w-3.5" /> {selectedUnit.bedrooms} Rooms • {selectedUnit.bathrooms} Baths
-                    </span>
-                    <span className={`inline-flex items-center gap-1 rounded-full border px-3 py-1 ${accentPill}`}>
-                      <Users className="h-3.5 w-3.5" /> Up to {selectedUnit.max_guests} Pax
-                    </span>
-                    <span className={`inline-flex items-center gap-1 rounded-full border px-3 py-1 ${accentPill}`}>
-                      <Clock className="h-3.5 w-3.5" /> 22h Stay • 2:00 PM In / 11:00 AM Out
-                    </span>
-                  </div>
-                </div>
-
-                <div className="rounded-2xl border border-white/20 bg-white/10 px-5 py-3 text-right backdrop-blur-xs">
-                  <div className="text-[10px] font-bold uppercase tracking-[0.2em] text-amber-200/90">
-                    Calendar
-                  </div>
-                  <div className="font-display text-2xl font-bold">{monthLabel}</div>
-                </div>
-              </div>
+          <div className="overflow-hidden rounded-[28px] border border-stone-200/90 bg-white shadow-xl">
+            {/* Editorial Luxury Top Band */}
+            <div
+              className={`px-8 py-8 text-center text-white ${
+                isGoldVilla
+                  ? "bg-gradient-to-b from-[#1C1917] to-[#451A03]"
+                  : "bg-gradient-to-b from-[#1C1917] to-[#134E4A]"
+              }`}
+            >
+              <p className="text-[10px] font-semibold uppercase tracking-[0.28em] text-amber-300/90">
+                {businessName} • Availability
+              </p>
+              <h1 className="font-display mt-2 text-3xl font-bold tracking-tight sm:text-4xl">
+                {selectedUnit.unit_name}
+              </h1>
+              <p className="mt-2 text-xs text-stone-300">
+                {selectedUnit.bedrooms} Rooms • Up to {selectedUnit.max_guests} Pax • 22-Hour Stay (2 PM In / 11 AM Out)
+              </p>
             </div>
 
-            {/* Calendar Body */}
-            <div className="p-5 sm:p-6">
-              {/* High-contrast Legend */}
-              <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-4 text-xs font-semibold text-slate-600">
+            {/* Minimalist Calendar Section */}
+            <div className="px-7 py-7">
+              <div className="mb-5 flex items-baseline justify-between border-b border-stone-100 pb-3">
+                <h2 className="font-display text-2xl font-bold text-[#1C1917]">
+                  {monthLabel}
+                </h2>
+                <div className="flex items-center gap-4 text-[11px] font-medium text-stone-500">
                   <span className="inline-flex items-center gap-1.5">
-                    <span className="h-3.5 w-3.5 rounded-md border-2 border-emerald-400 bg-emerald-50" />
-                    Available
+                    <span className="h-2.5 w-2.5 rounded-full border border-stone-300 bg-white" />
+                    Open
                   </span>
                   <span className="inline-flex items-center gap-1.5">
-                    <span className="h-3.5 w-3.5 rounded-md bg-rose-500" />
+                    <span className="h-2.5 w-2.5 rounded-full bg-rose-500" />
                     Booked
                   </span>
                 </div>
-                <div className="text-xs font-semibold text-emerald-700">
-                  {openDays.length} open date{openDays.length === 1 ? "" : "s"} left in {monthLabel}
-                </div>
               </div>
 
-              {/* Weekday Headers */}
-              <div className="mb-2 grid grid-cols-7 text-center text-xs font-bold uppercase tracking-wider text-slate-400">
-                {["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map((d, i) => (
-                  <div
-                    key={d}
-                    className={`py-1 ${i === 5 || i === 6 ? "text-amber-600" : ""}`}
-                  >
+              {/* Weekday Letters */}
+              <div className="mb-2 grid grid-cols-7 text-center text-[11px] font-semibold uppercase tracking-widest text-stone-400">
+                {["S", "M", "T", "W", "T", "F", "S"].map((d, i) => (
+                  <div key={i} className={`py-1 ${i === 5 || i === 6 ? "text-[#A16207]" : ""}`}>
                     {d}
                   </div>
                 ))}
               </div>
 
-              {/* Days Grid */}
-              <div className="grid grid-cols-7 gap-2">
+              {/* Clean Circular Date Grid */}
+              <div className="grid grid-cols-7 gap-y-2 text-center">
                 {Array.from({ length: firstWeekday }).map((_, i) => (
-                  <div key={`e-${i}`} className="h-16 rounded-xl bg-slate-50/70" />
+                  <div key={`e-${i}`} className="h-11" />
                 ))}
                 {Array.from({ length: daysInMonth }).map((_, idx) => {
                   const day = idx + 1;
@@ -340,86 +314,62 @@ export default function PublicAvailabilityPage() {
                   const isWeekend = dow === 5 || dow === 6;
 
                   return (
-                    <div
-                      key={iso}
-                      className={`flex h-16 flex-col items-center justify-center rounded-xl border-2 transition ${
-                        busy
-                          ? "border-rose-500 bg-rose-500 text-white shadow-xs"
-                          : isWeekend
-                            ? "border-emerald-300 bg-emerald-50/90 text-emerald-950"
-                            : "border-emerald-200 bg-white text-slate-900"
-                      }`}
-                    >
+                    <div key={iso} className="flex h-11 items-center justify-center">
                       <span
-                        className={`text-base font-extrabold leading-none ${
-                          busy ? "line-through decoration-white/70" : ""
+                        className={`tabular-nums inline-flex h-10 w-10 items-center justify-center rounded-full text-sm font-semibold ${
+                          busy
+                            ? "bg-rose-500 text-white line-through decoration-white/70"
+                            : isWeekend
+                              ? "border border-amber-300 bg-amber-50/70 text-[#1C1917]"
+                              : "text-[#1C1917]"
                         }`}
                       >
                         {day}
-                      </span>
-                      <span
-                        className={`mt-1 rounded-full px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide ${
-                          busy
-                            ? "bg-rose-700/60 text-white"
-                            : isWeekend
-                              ? "bg-emerald-200/80 text-emerald-900"
-                              : "bg-emerald-100 text-emerald-800"
-                        }`}
-                      >
-                        {busy ? "Booked" : "Open"}
                       </span>
                     </div>
                   );
                 })}
               </div>
 
-              {/* Pax Rate Bar inside the Poster */}
+              {/* Clean Horizontal Rate Bar */}
               {selectedUnit.pricing_tiers.length > 0 && (
-                <div className="mt-5 rounded-2xl border border-slate-200 bg-slate-50 p-4">
-                  <div className="mb-2 text-[11px] font-bold uppercase tracking-wider text-slate-500">
-                    Overnight 22-Hour Rates (PHP)
-                  </div>
-                  <div className="grid gap-2 sm:grid-cols-3">
-                    {selectedUnit.pricing_tiers.map((t, i) => (
-                      <div
-                        key={i}
-                        className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-center"
-                      >
-                        <div className="text-xs font-bold text-slate-700">{t.label}</div>
-                        <div className="mt-0.5 text-sm font-extrabold text-emerald-700">
-                          {formatPhp(t.weekday_rate_centavos)}
-                        </div>
-                        {t.weekend_rate_centavos != null && (
-                          <div className="text-[10px] font-medium text-amber-700">
-                            Fri–Sat: {formatPhp(t.weekend_rate_centavos)}
-                          </div>
-                        )}
+                <div className="mt-7 grid grid-cols-3 divide-x divide-stone-200 rounded-2xl border border-stone-200 bg-[#FAFAF9] py-3.5 text-center">
+                  {selectedUnit.pricing_tiers.slice(0, 3).map((t, i) => (
+                    <div key={i} className="px-2">
+                      <div className="text-[11px] font-semibold text-stone-500">{t.label}</div>
+                      <div className="tabular-nums mt-0.5 text-sm font-bold text-[#1C1917]">
+                        {formatPhp(t.weekday_rate_centavos)}
                       </div>
-                    ))}
-                  </div>
+                      {t.weekend_rate_centavos != null && (
+                        <div className="tabular-nums text-[10px] font-medium text-[#A16207]">
+                          Wknd {formatPhp(t.weekend_rate_centavos)}
+                        </div>
+                      )}
+                    </div>
+                  ))}
                 </div>
               )}
             </div>
 
-            {/* Branded Poster Footer */}
-            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-stone-800 bg-[#1C1917] px-6 py-4 text-xs text-stone-100">
-              <span className="font-semibold tracking-wide text-amber-200">
-                Message us on Facebook to reserve your date!
+            {/* Minimal Luxury Footer */}
+            <div className="flex items-center justify-between border-t border-stone-100 bg-[#1C1917] px-7 py-4 text-xs">
+              <span className="font-medium text-amber-200">
+                Message us on Facebook to book
               </span>
-              <span className="text-stone-400">Updated: {updatedLabel}</span>
+              <span className="text-stone-400">Updated {updatedLabel}</span>
             </div>
           </div>
         )}
 
-        {/* Guest Rate Estimator (hidden in FB Screenshot Mode) */}
+        {/* Guest Rate Estimator (hidden in Screenshot Mode) */}
         {selectedUnit && !screenshotMode && (
-          <div className="rounded-2xl border border-slate-200 bg-white p-5 space-y-4">
-            <h3 className="text-sm font-semibold text-slate-900">
-              Estimate Your Stay &amp; Message Us on Facebook
+          <div className="rounded-2xl border border-stone-200 bg-white p-6 shadow-2xs space-y-4">
+            <h3 className="font-display text-base font-bold text-[#1C1917]">
+              Quick Rate Estimator
             </h3>
             <div className="grid gap-3 sm:grid-cols-3">
               <div>
-                <label className="mb-1 block text-xs text-slate-500">Check-in (2:00 PM)</label>
+                <label className="mb-1 block text-xs text-stone-500">Check-in (2 PM)</label>
                 <input
                   type="date"
                   value={checkIn}
@@ -432,21 +382,21 @@ export default function PublicAvailabilityPage() {
                       setCheckOut(d.toISOString().slice(0, 10));
                     }
                   }}
-                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                  className="w-full rounded-xl border border-stone-300 px-3 py-2 text-sm"
                 />
               </div>
               <div>
-                <label className="mb-1 block text-xs text-slate-500">Check-out (11:00 AM)</label>
+                <label className="mb-1 block text-xs text-stone-500">Check-out (11 AM)</label>
                 <input
                   type="date"
                   value={checkOut}
                   onChange={(e) => setCheckOut(e.target.value)}
-                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                  className="w-full rounded-xl border border-stone-300 px-3 py-2 text-sm"
                 />
               </div>
               <div>
-                <label className="mb-1 block text-xs text-slate-500">
-                  Guests (Max {selectedUnit.max_guests})
+                <label className="mb-1 block text-xs text-stone-500">
+                  Pax (Max {selectedUnit.max_guests})
                 </label>
                 <input
                   type="number"
@@ -454,24 +404,28 @@ export default function PublicAvailabilityPage() {
                   max={selectedUnit.max_guests}
                   value={pax}
                   onChange={(e) => setPax(e.target.value)}
-                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                  className="w-full rounded-xl border border-stone-300 px-3 py-2 text-sm"
                 />
               </div>
             </div>
 
             {quoteTotal && (
-              <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-emerald-50 p-4">
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-amber-50/80 px-4 py-3.5">
                 <div>
-                  <div className="text-xs text-emerald-700">Estimated Total</div>
-                  <div className="text-xl font-bold text-emerald-900">{quoteTotal}</div>
+                  <div className="text-[11px] font-semibold uppercase tracking-wider text-amber-900">
+                    Estimated Total
+                  </div>
+                  <div className="tabular-nums text-xl font-bold text-[#1C1917]">
+                    {quoteTotal}
+                  </div>
                 </div>
                 <button
                   type="button"
                   onClick={copyInquiry}
-                  className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-700"
+                  className="inline-flex items-center gap-1.5 rounded-full bg-[#1C1917] px-4 py-2 text-xs font-semibold text-white hover:bg-stone-800"
                 >
-                  {copiedInquiry ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
-                  {copiedInquiry ? "Copied for Facebook!" : "Copy Inquiry for FB Messenger"}
+                  {copiedInquiry ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
+                  {copiedInquiry ? "Copied!" : "Copy Inquiry for FB"}
                 </button>
               </div>
             )}
