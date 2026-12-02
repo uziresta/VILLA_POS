@@ -5,16 +5,19 @@ import { Download, FileText, Plus, RefreshCw } from "lucide-react";
 import { downloadCsv } from "@/lib/csv";
 import { formatPhp, pesosToCentavos } from "@/lib/money";
 import { BookingReceiptModal } from "@/components/BookingReceiptModal";
+import { QuickPaymentModal } from "@/components/QuickPaymentModal";
 import { BookingStatusBadge, PaymentStatusBadge } from "@/components/StatusBadge";
-import type { Booking, BookingStatus, Guest, Property } from "@/lib/types";
+import type { Booking, BookingStatus, Guest, PaymentTransaction, Property } from "@/lib/types";
 
 export default function BookingsPage() {
   const [bookings, setBookings] = useState<Booking[]>([]);
+  const [payments, setPayments] = useState<PaymentTransaction[]>([]);
   const [properties, setProperties] = useState<Property[]>([]);
   const [guests, setGuests] = useState<Guest[]>([]);
   const [statusFilter, setStatusFilter] = useState("");
   const [showForm, setShowForm] = useState(false);
   const [slipBooking, setSlipBooking] = useState<Booking | null>(null);
+  const [payBooking, setPayBooking] = useState<Booking | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [quoteInfo, setQuoteInfo] = useState<{
     available: boolean;
@@ -63,15 +66,17 @@ export default function BookingsPage() {
   const load = useCallback(async () => {
     setError(null);
     const qs = statusFilter ? `?status=${statusFilter}` : "";
-    const [bRes, pRes, gRes] = await Promise.all([
+    const [bRes, pRes, gRes, payRes] = await Promise.all([
       fetch(`/api/v1/bookings${qs}`),
       fetch("/api/v1/properties?include_units=true"),
       fetch("/api/v1/guests?page_size=100"),
+      fetch("/api/v1/payments?page_size=200"),
     ]);
-    const [bJson, pJson, gJson] = await Promise.all([
+    const [bJson, pJson, gJson, payJson] = await Promise.all([
       bRes.json(),
       pRes.json(),
       gRes.json(),
+      payRes.json(),
     ]);
     if (!bRes.ok) {
       setError(bJson?.error?.message ?? "Failed to load bookings");
@@ -80,6 +85,7 @@ export default function BookingsPage() {
     setBookings(bJson.data ?? []);
     setProperties(pJson.data ?? []);
     setGuests(gJson.data ?? []);
+    setPayments(payJson.data ?? []);
   }, [statusFilter]);
 
   useEffect(() => {
@@ -224,6 +230,16 @@ export default function BookingsPage() {
         b.payment_status,
       ])
     );
+  }
+
+  function getNetPaidCentavos(bookingId: string): number {
+    return payments
+      .filter((p) => p.booking_id === bookingId && p.verification_status === "verified")
+      .reduce((sum, p) => {
+        if (p.entry_type === "payment") return sum + p.amount_centavos;
+        if (p.entry_type === "refund") return sum - p.amount_centavos;
+        return sum + p.amount_centavos;
+      }, 0);
   }
 
   return (
@@ -528,6 +544,13 @@ export default function BookingsPage() {
                     <div className="flex flex-wrap gap-1.5">
                       <button
                         type="button"
+                        onClick={() => setPayBooking(b)}
+                        className="rounded border border-emerald-200 bg-emerald-50 px-2 py-1 text-xs font-semibold text-emerald-700 hover:bg-emerald-100"
+                      >
+                        Pay
+                      </button>
+                      <button
+                        type="button"
                         onClick={() => setSlipBooking(b)}
                         className="inline-flex items-center gap-1 rounded border border-slate-200 bg-white px-2 py-1 text-xs font-medium text-slate-700 hover:bg-slate-100"
                       >
@@ -580,6 +603,14 @@ export default function BookingsPage() {
         <BookingReceiptModal
           booking={slipBooking}
           onClose={() => setSlipBooking(null)}
+        />
+      )}
+      {payBooking && (
+        <QuickPaymentModal
+          booking={payBooking}
+          paidCentavos={getNetPaidCentavos(payBooking.id)}
+          onClose={() => setPayBooking(null)}
+          onSaved={load}
         />
       )}
     </div>
