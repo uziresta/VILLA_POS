@@ -66,6 +66,16 @@ describe("Money & PHP Centavo Pricing", () => {
     expect(q20.appliedTierLabel).toBe("11-20 pax");
     expect(q20.totalAmountCentavos).toBe(2200000);
 
+    // 2026-12-06 (Sun = Fri-Sun weekend!) -> 2026-12-07 for 20 pax
+    const qSun = computeBookingQuote({
+      checkInDate: "2026-12-06",
+      checkOutDate: "2026-12-07",
+      baseNightlyRateCentavos: 1200000,
+      guestCount: 20,
+      pricingTiers: tiers,
+    });
+    expect(qSun.totalAmountCentavos).toBe(2200000);
+
     // 22 pax = 20-pax tier + 2 extra pax * ₱500
     const q22 = computeBookingQuote({
       checkInDate: "2026-12-03",

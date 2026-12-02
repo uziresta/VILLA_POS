@@ -295,7 +295,7 @@ export default function PublicAvailabilityPage() {
               {/* Weekday Letters */}
               <div className="mb-2 grid grid-cols-7 text-center text-[11px] font-semibold uppercase tracking-widest text-stone-400">
                 {["S", "M", "T", "W", "T", "F", "S"].map((d, i) => (
-                  <div key={i} className={`py-1 ${i === 5 || i === 6 ? "text-[#A16207]" : ""}`}>
+                  <div key={i} className={`py-1 ${i === 0 || i === 5 || i === 6 ? "text-[#A16207]" : ""}`}>
                     {d}
                   </div>
                 ))}
@@ -311,7 +311,7 @@ export default function PublicAvailabilityPage() {
                   const iso = `${month}-${String(day).padStart(2, "0")}`;
                   const busy = isDateUnavailable(selectedUnit.id, iso);
                   const dow = (firstWeekday + idx) % 7;
-                  const isWeekend = dow === 5 || dow === 6;
+                  const isWeekend = dow === 5 || dow === 6 || dow === 0;
 
                   return (
                     <div key={iso} className="flex h-11 items-center justify-center">
@@ -342,7 +342,7 @@ export default function PublicAvailabilityPage() {
                       </div>
                       {t.weekend_rate_centavos != null && (
                         <div className="tabular-nums text-[10px] font-medium text-[#A16207]">
-                          Wknd {formatPhp(t.weekend_rate_centavos)}
+                          Fri–Sun {formatPhp(t.weekend_rate_centavos)}
                         </div>
                       )}
                     </div>

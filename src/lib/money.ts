@@ -109,8 +109,8 @@ export function computeBookingQuote(input: PricingQuoteInput): PricingQuote {
   let nightsSubtotal = 0;
   for (let i = 0; i < diffDays; i++) {
     const d = new Date(start.getTime() + i * 86_400_000);
-    const dayOfWeek = d.getUTCDay(); // 0=Sun, 5=Fri, 6=Sat
-    const isWeekend = dayOfWeek === 5 || dayOfWeek === 6;
+    const dayOfWeek = d.getUTCDay(); // 0=Sun, 1-4=Mon-Thu (weekday), 5-6=Fri-Sat (weekend)
+    const isWeekend = dayOfWeek === 5 || dayOfWeek === 6 || dayOfWeek === 0;
     nightsSubtotal += isWeekend ? weekendRate : weekdayRate;
   }
 

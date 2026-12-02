@@ -10,7 +10,7 @@ import {
   Sparkles,
   XCircle,
 } from "lucide-react";
-import { formatPhp } from "@/lib/money";
+import { formatPhp, pesosToCentavos } from "@/lib/money";
 import { AlertBanner, BTN_SECONDARY, PageHeader } from "@/components/ui";
 
 interface UnitQuoteOption {
@@ -40,6 +40,7 @@ export default function FbIntakePage() {
   const [checkIn, setCheckIn] = useState("");
   const [checkOut, setCheckOut] = useState("");
   const [guestCount, setGuestCount] = useState("2");
+  const [discountPhp, setDiscountPhp] = useState("0");
   const [warnings, setWarnings] = useState<string[]>([]);
   const [options, setOptions] = useState<UnitQuoteOption[]>([]);
   const [selectedUnitId, setSelectedUnitId] = useState<string>("");
@@ -61,6 +62,7 @@ export default function FbIntakePage() {
             check_in_date: checkIn || null,
             check_out_date: checkOut || null,
             guest_count: Number(guestCount) || 2,
+            discount_centavos: pesosToCentavos(discountPhp || "0"),
             rentable_unit_id: selectedUnitId || null,
           }
         : { raw_text: rawText };
@@ -153,6 +155,7 @@ export default function FbIntakePage() {
           check_in_date: checkIn,
           check_out_date: checkOut,
           guest_count: Number(guestCount) || 2,
+          discount_centavos: pesosToCentavos(discountPhp || "0"),
           internal_notes: rawText ? `FB Inquiry: ${rawText.slice(0, 300)}` : null,
         }),
       });
@@ -287,6 +290,12 @@ export default function FbIntakePage() {
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
+              />
+              <input
+                placeholder="Discount (PHP, optional — e.g. 1000)"
+                value={discountPhp}
+                onChange={(e) => setDiscountPhp(e.target.value)}
+                className="rounded-lg border border-slate-300 px-3 py-2 text-sm sm:col-span-2"
               />
             </div>
           </div>

@@ -46,6 +46,7 @@ export default function BookingsPage() {
     check_in_date: "",
     check_out_date: "",
     guest_count: "10",
+    discount_php: "0",
     deposit_php: "0",
     early_late_note: "",
     special_requests: "",
@@ -178,6 +179,7 @@ export default function BookingsPage() {
         check_in_date: form.check_in_date,
         check_out_date: form.check_out_date,
         guest_count: Number(form.guest_count),
+        discount_centavos: pesosToCentavos(form.discount_php || "0"),
         deposit_required_centavos: pesosToCentavos(form.deposit_php || "0"),
         special_requests:
           [form.early_late_note, form.special_requests].filter(Boolean).join(" | ") || null,
@@ -410,6 +412,12 @@ export default function BookingsPage() {
             <option value="inquiry">Inquiry (No Lock)</option>
           </select>
           <input
+            placeholder="Discount (PHP, optional)"
+            value={form.discount_php}
+            onChange={(e) => setForm({ ...form, discount_php: e.target.value })}
+            className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
+          />
+          <input
             placeholder="Required Deposit (PHP)"
             value={form.deposit_php}
             onChange={(e) => setForm({ ...form, deposit_php: e.target.value })}
@@ -454,7 +462,7 @@ export default function BookingsPage() {
               }`}
             >
               {quoteInfo.available
-                ? `Available! ${quoteInfo.nights} night(s)${quoteInfo.appliedTierLabel ? ` (${quoteInfo.appliedTierLabel})` : ""} — Estimated Total: ${formatPhp(quoteInfo.totalCentavos)}`
+                ? `Available! ${quoteInfo.nights} night(s)${quoteInfo.appliedTierLabel ? ` (${quoteInfo.appliedTierLabel})` : ""} — Estimated Total: ${formatPhp(Math.max(0, quoteInfo.totalCentavos - (Number(form.discount_php) > 0 ? Math.round(Number(form.discount_php) * 100) : 0)))}${Number(form.discount_php) > 0 ? ` (includes -₱${form.discount_php} discount)` : ""}`
                 : "Conflict detected: selected unit is not available for those dates."}
             </div>
           )}

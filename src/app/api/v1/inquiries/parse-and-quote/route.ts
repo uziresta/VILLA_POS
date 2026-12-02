@@ -10,6 +10,7 @@ const parseQuoteSchema = z.object({
   check_in_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(),
   check_out_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(),
   guest_count: z.number().int().min(1).max(100).nullable().optional(),
+  discount_centavos: z.number().int().min(0).default(0),
   rentable_unit_id: z.string().uuid().nullable().optional(),
   guest_name: z.string().max(150).nullable().optional(),
 });
@@ -56,7 +57,7 @@ function buildSuggestedReply(params: {
 Schedule: Check-in 2:00 PM • Check-out 11:00 AM next day (22-Hour Stay)
 
 Rate Breakdown:${params.quote.appliedTierLabel ? `\n• Rate Tier: ${params.quote.appliedTierLabel}` : ""}
-• Stay (${params.quote.nights}n): ${formatPhp(params.quote.nightsSubtotalCentavos)}${params.quote.extraGuestFeeCentavos > 0 ? `\n• Extra Pax Fee: ${formatPhp(params.quote.extraGuestFeeCentavos)}` : ""}${params.quote.cleaningFeeCentavos > 0 ? `\n• Cleaning Fee: ${formatPhp(params.quote.cleaningFeeCentavos)}` : ""}
+• Stay (${params.quote.nights}n): ${formatPhp(params.quote.nightsSubtotalCentavos)}${params.quote.extraGuestFeeCentavos > 0 ? `\n• Extra Pax Fee: ${formatPhp(params.quote.extraGuestFeeCentavos)}` : ""}${params.quote.cleaningFeeCentavos > 0 ? `\n• Cleaning Fee: ${formatPhp(params.quote.cleaningFeeCentavos)}` : ""}${params.quote.discountCentavos > 0 ? `\n• Discount: -${formatPhp(params.quote.discountCentavos)}` : ""}
 • Total: ${formatPhp(params.quote.totalAmountCentavos)}
 
 Would you like us to place a ${params.holdHours}-hour pending hold while you settle the reservation deposit?`;
@@ -106,6 +107,7 @@ export async function POST(request: NextRequest) {
             extraGuestFeePerNightCentavos: u.extra_guest_fee_centavos,
             guestCount,
             pricingTiers: u.pricing_tiers,
+            discountCentavos: input.discount_centavos,
           })
         : null;
 
@@ -217,6 +219,7 @@ export async function POST(request: NextRequest) {
           extraGuestFeePerNightCentavos: u.extra_guest_fee_centavos,
           guestCount,
           pricingTiers: u.pricing_tiers,
+          discountCentavos: input.discount_centavos,
         })
       : null;
 

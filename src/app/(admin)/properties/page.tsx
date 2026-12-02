@@ -321,7 +321,7 @@ export default function PropertiesPage() {
                 />
               </div>
               <div>
-                <label className="mb-1 block text-xs font-medium text-slate-600">Base Weekday (PHP)</label>
+                <label className="mb-1 block text-xs font-medium text-slate-600">Base Mon–Thu (PHP)</label>
                 <input
                   required
                   value={editForm.base_rate_php}
@@ -330,7 +330,7 @@ export default function PropertiesPage() {
                 />
               </div>
               <div>
-                <label className="mb-1 block text-xs font-medium text-slate-600">Base Weekend (PHP)</label>
+                <label className="mb-1 block text-xs font-medium text-slate-600">Base Fri–Sun (PHP)</label>
                 <input
                   value={editForm.weekend_rate_php}
                   onChange={(e) => setEditForm({ ...editForm, weekend_rate_php: e.target.value })}
@@ -353,7 +353,7 @@ export default function PropertiesPage() {
                 <div>
                   <div className="text-sm font-semibold text-slate-900">Pax Pricing Tiers</div>
                   <div className="text-xs text-slate-500">
-                    Set different prices by headcount (e.g., 1–10 pax, 11–15 pax, 16–20 pax).
+                    Set different prices by headcount for Mon–Thu vs. Fri–Sun (e.g., 1–10 pax, 11–15 pax, 16–20 pax).
                   </div>
                 </div>
                 <button
@@ -408,7 +408,7 @@ export default function PropertiesPage() {
                         className="col-span-2 rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-xs"
                       />
                       <input
-                        placeholder="Wkday ₱"
+                        placeholder="Mon–Thu ₱"
                         value={tier.weekday_php}
                         onChange={(e) => {
                           const next = [...editTiers];
@@ -418,7 +418,7 @@ export default function PropertiesPage() {
                         className="col-span-2 rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-xs"
                       />
                       <input
-                        placeholder="Wknd ₱"
+                        placeholder="Fri–Sun ₱"
                         value={tier.weekend_php}
                         onChange={(e) => {
                           const next = [...editTiers];
@@ -651,9 +651,9 @@ export default function PropertiesPage() {
                               {t.label} ({t.min_guests}–{t.max_guests} pax)
                             </span>
                             <span className="font-semibold text-emerald-700">
-                              {formatPhp(t.weekday_rate_centavos)}
+                              Mon–Thu {formatPhp(t.weekday_rate_centavos)}
                               {t.weekend_rate_centavos != null
-                                ? ` / Wknd ${formatPhp(t.weekend_rate_centavos)}`
+                                ? ` · Fri–Sun ${formatPhp(t.weekend_rate_centavos)}`
                                 : ""}
                             </span>
                           </div>
