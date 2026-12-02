@@ -14,6 +14,15 @@ export type Permission =
   | "payments:read"
   | "payments:record"
   | "payments:verify"
+  | "expenses:read"
+  | "expenses:write"
+  | "cleaning:read"
+  | "cleaning:write"
+  | "maintenance:read"
+  | "maintenance:write"
+  | "templates:read"
+  | "templates:write"
+  | "audit:read"
   | "reports:revenue"
   | "staff:manage"
   | "settings:manage";
@@ -33,6 +42,15 @@ const ROLE_PERMISSIONS: Record<UserRole, Set<Permission>> = {
     "payments:read",
     "payments:record",
     "payments:verify",
+    "expenses:read",
+    "expenses:write",
+    "cleaning:read",
+    "cleaning:write",
+    "maintenance:read",
+    "maintenance:write",
+    "templates:read",
+    "templates:write",
+    "audit:read",
     "reports:revenue",
     "staff:manage",
     "settings:manage",
@@ -51,6 +69,15 @@ const ROLE_PERMISSIONS: Record<UserRole, Set<Permission>> = {
     "payments:read",
     "payments:record",
     "payments:verify",
+    "expenses:read",
+    "expenses:write",
+    "cleaning:read",
+    "cleaning:write",
+    "maintenance:read",
+    "maintenance:write",
+    "templates:read",
+    "templates:write",
+    "audit:read",
     "reports:revenue",
   ]),
   booking_staff: new Set<Permission>([
@@ -63,6 +90,8 @@ const ROLE_PERMISSIONS: Record<UserRole, Set<Permission>> = {
     "guests:write",
     "payments:read",
     "payments:record",
+    "cleaning:read",
+    "templates:read",
   ]),
   finance_staff: new Set<Permission>([
     "dashboard:read",
@@ -73,18 +102,26 @@ const ROLE_PERMISSIONS: Record<UserRole, Set<Permission>> = {
     "payments:read",
     "payments:record",
     "payments:verify",
+    "expenses:read",
+    "expenses:write",
+    "maintenance:read",
+    "audit:read",
     "reports:revenue",
   ]),
   cleaner: new Set<Permission>([
     "dashboard:read",
     "properties:read",
     "calendar:read",
+    "cleaning:read",
+    "cleaning:write",
   ]),
   maintenance_staff: new Set<Permission>([
     "dashboard:read",
     "properties:read",
     "calendar:read",
     "calendar_blocks:write_maintenance",
+    "maintenance:read",
+    "maintenance:write",
   ]),
 };
 

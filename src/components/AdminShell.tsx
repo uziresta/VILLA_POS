@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
+  Activity,
   BarChart3,
   Building2,
   CalendarDays,
@@ -11,7 +12,12 @@ import {
   CreditCard,
   LayoutDashboard,
   LogOut,
+  MessageSquareText,
+  Receipt,
+  Settings,
+  ShieldCheck,
   Users,
+  Wrench,
 } from "lucide-react";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
 import type { StaffProfile } from "@/lib/types";
@@ -23,7 +29,13 @@ const NAV_ITEMS = [
   { href: "/properties", label: "Properties", icon: Building2 },
   { href: "/guests", label: "Guests", icon: Users },
   { href: "/payments", label: "Payments", icon: CreditCard },
+  { href: "/expenses", label: "Expenses", icon: Receipt },
+  { href: "/operations", label: "Cleaning & Maint.", icon: Wrench },
+  { href: "/messages", label: "Messages", icon: MessageSquareText },
   { href: "/reports", label: "Reports", icon: BarChart3 },
+  { href: "/staff", label: "Staff", icon: ShieldCheck },
+  { href: "/settings", label: "Settings", icon: Settings },
+  { href: "/activity-log", label: "Activity Log", icon: Activity },
 ];
 
 export function AdminShell({ children }: { children: React.ReactNode }) {
@@ -63,7 +75,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
             <div className="text-sm font-bold tracking-tight text-slate-900">
               VILLA_POS
             </div>
-            <div className="text-[11px] text-slate-500">Phase 1 MVP • PHP</div>
+            <div className="text-[11px] text-slate-500">Phase 2 Ops • PHP</div>
           </div>
         </div>
 

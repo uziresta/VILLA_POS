@@ -1,7 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { Check, Plus, X } from "lucide-react";
+import { Check, Download, Plus, X } from "lucide-react";
+import { downloadCsv } from "@/lib/csv";
 import { formatPhp, pesosToCentavos } from "@/lib/money";
 import type { Booking, PaymentTransaction } from "@/lib/types";
 
@@ -93,6 +94,22 @@ export default function PaymentsPage() {
     if (res.ok) load();
   }
 
+  function exportPaymentsCsv() {
+    downloadCsv(
+      `villa-pos-payments-${new Date().toISOString().slice(0, 10)}.csv`,
+      ["Date", "Booking Ref", "Type", "Method", "Reference", "Amount (PHP)", "Verification"],
+      payments.map((p) => [
+        p.paid_at.slice(0, 10),
+        p.booking?.booking_ref ?? "Adjustment",
+        p.entry_type,
+        p.payment_method,
+        p.reference_number ?? "",
+        ((p.entry_type === "refund" ? -p.amount_centavos : p.amount_centavos) / 100).toFixed(2),
+        p.verification_status,
+      ])
+    );
+  }
+
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -102,12 +119,20 @@ export default function PaymentsPage() {
             Immutable ledger tracking deposits, balances, and separate refund entries.
           </p>
         </div>
-        <button
-          onClick={() => setShowForm((v) => !v)}
-          className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-700"
-        >
-          <Plus className="h-4 w-4" /> Record Transaction
-        </button>
+        <div className="flex items-center gap-2">
+          <button
+            onClick={exportPaymentsCsv}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-100"
+          >
+            <Download className="h-3.5 w-3.5" /> Export CSV
+          </button>
+          <button
+            onClick={() => setShowForm((v) => !v)}
+            className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-700"
+          >
+            <Plus className="h-4 w-4" /> Record Transaction
+          </button>
+        </div>
       </div>
 
       {error && (

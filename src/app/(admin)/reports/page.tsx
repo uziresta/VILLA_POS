@@ -1,6 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { Download } from "lucide-react";
+import { downloadCsv } from "@/lib/csv";
 import { formatPhp } from "@/lib/money";
 
 interface RevenueReport {
@@ -9,9 +11,12 @@ interface RevenueReport {
   gross_collected_centavos: number;
   total_refunds_centavos: number;
   net_revenue_centavos: number;
+  total_expenses_centavos: number;
+  estimated_noi_centavos: number;
   bookings_count: number;
   nights_sold: number;
   occupancy_rate_percent: number;
+  expenses_by_category: Array<{ category: string; amount_centavos: number }>;
   by_property: Array<{
     property_id: string;
     property_name: string;
@@ -21,6 +26,8 @@ interface RevenueReport {
     gross_collected_centavos: number;
     refunds_centavos: number;
     net_revenue_centavos: number;
+    expenses_centavos: number;
+    estimated_noi_centavos: number;
   }>;
 }
 
@@ -47,16 +54,43 @@ export default function ReportsPage() {
     load();
   }, [load]);
 
+  function exportReportCsv() {
+    if (!report) return;
+    downloadCsv(
+      `villa-pos-financial-report-${from}-to-${to}.csv`,
+      [
+        "Property",
+        "Bookings",
+        "Nights Sold",
+        "Gross Collected (PHP)",
+        "Refunds (PHP)",
+        "Net Revenue (PHP)",
+        "Expenses (PHP)",
+        "Estimated NOI (PHP)",
+      ],
+      report.by_property.map((row) => [
+        row.property_name,
+        row.bookings_count,
+        row.nights_sold,
+        (row.gross_collected_centavos / 100).toFixed(2),
+        (row.refunds_centavos / 100).toFixed(2),
+        (row.net_revenue_centavos / 100).toFixed(2),
+        (row.expenses_centavos / 100).toFixed(2),
+        (row.estimated_noi_centavos / 100).toFixed(2),
+      ])
+    );
+  }
+
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900">Revenue Report</h1>
+          <h1 className="text-2xl font-bold text-slate-900">Financial Reports & NOI</h1>
           <p className="text-sm text-slate-500">
-            Explicit separation of gross collected payments, refunds, and net revenue (PHP).
+            Revenue vs. Refunds vs. Operating Expenses and Estimated Net Operating Income (PHP).
           </p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <input
             type="date"
             value={from}
@@ -70,6 +104,13 @@ export default function ReportsPage() {
             onChange={(e) => setTo(e.target.value)}
             className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm"
           />
+          <button
+            onClick={exportReportCsv}
+            disabled={!report}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-100 disabled:opacity-50"
+          >
+            <Download className="h-3.5 w-3.5" /> Export CSV
+          </button>
         </div>
       </div>
 
@@ -81,24 +122,23 @@ export default function ReportsPage() {
 
       {report && (
         <>
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            <StatCard
-              label="Gross Collected"
-              value={formatPhp(report.gross_collected_centavos)}
-            />
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
+            <StatCard label="Gross Collected" value={formatPhp(report.gross_collected_centavos)} />
             <StatCard
               label="Total Refunds"
               value={formatPhp(report.total_refunds_centavos)}
               accent="text-rose-700"
             />
+            <StatCard label="Net Revenue" value={formatPhp(report.net_revenue_centavos)} />
             <StatCard
-              label="Net Revenue"
-              value={formatPhp(report.net_revenue_centavos)}
-              accent="text-emerald-700"
+              label="Operating Expenses"
+              value={formatPhp(report.total_expenses_centavos)}
+              accent="text-amber-700"
             />
             <StatCard
-              label="Occupancy / Nights"
-              value={`${report.occupancy_rate_percent}% (${report.nights_sold}n)`}
+              label="Estimated NOI"
+              value={formatPhp(report.estimated_noi_centavos)}
+              accent={report.estimated_noi_centavos >= 0 ? "text-emerald-700" : "text-rose-700"}
             />
           </div>
 
@@ -106,37 +146,39 @@ export default function ReportsPage() {
             <table className="w-full text-left text-sm">
               <thead className="bg-slate-50 text-xs uppercase text-slate-500">
                 <tr>
-                  <th className="px-5 py-3">Property</th>
-                  <th className="px-5 py-3">Bookings</th>
-                  <th className="px-5 py-3">Nights Sold</th>
-                  <th className="px-5 py-3">Gross Collected</th>
-                  <th className="px-5 py-3">Refunds</th>
-                  <th className="px-5 py-3">Net Revenue</th>
+                  <th className="px-4 py-3">Property</th>
+                  <th className="px-4 py-3">Bookings</th>
+                  <th className="px-4 py-3">Nights</th>
+                  <th className="px-4 py-3">Gross</th>
+                  <th className="px-4 py-3">Refunds</th>
+                  <th className="px-4 py-3">Net Rev</th>
+                  <th className="px-4 py-3">Expenses</th>
+                  <th className="px-4 py-3">Est. NOI</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
                 {report.by_property.length === 0 ? (
                   <tr>
-                    <td colSpan={6} className="px-5 py-8 text-center text-slate-400">
-                      No revenue data in selected date range.
+                    <td colSpan={8} className="px-4 py-8 text-center text-slate-400">
+                      No financial data in selected date range.
                     </td>
                   </tr>
                 ) : (
                   report.by_property.map((row) => (
                     <tr key={row.property_id} className="hover:bg-slate-50">
-                      <td className="px-5 py-3 font-medium text-slate-900">
-                        {row.property_name}
-                      </td>
-                      <td className="px-5 py-3">{row.bookings_count}</td>
-                      <td className="px-5 py-3">{row.nights_sold}</td>
-                      <td className="px-5 py-3">
-                        {formatPhp(row.gross_collected_centavos)}
-                      </td>
-                      <td className="px-5 py-3 text-rose-700">
-                        {formatPhp(row.refunds_centavos)}
-                      </td>
-                      <td className="px-5 py-3 font-semibold text-emerald-700">
-                        {formatPhp(row.net_revenue_centavos)}
+                      <td className="px-4 py-3 font-medium text-slate-900">{row.property_name}</td>
+                      <td className="px-4 py-3">{row.bookings_count}</td>
+                      <td className="px-4 py-3">{row.nights_sold}</td>
+                      <td className="px-4 py-3">{formatPhp(row.gross_collected_centavos)}</td>
+                      <td className="px-4 py-3 text-rose-700">{formatPhp(row.refunds_centavos)}</td>
+                      <td className="px-4 py-3 font-medium">{formatPhp(row.net_revenue_centavos)}</td>
+                      <td className="px-4 py-3 text-amber-700">{formatPhp(row.expenses_centavos)}</td>
+                      <td
+                        className={`px-4 py-3 font-semibold ${
+                          row.estimated_noi_centavos >= 0 ? "text-emerald-700" : "text-rose-700"
+                        }`}
+                      >
+                        {formatPhp(row.estimated_noi_centavos)}
                       </td>
                     </tr>
                   ))
@@ -161,10 +203,8 @@ function StatCard({
 }) {
   return (
     <div className="rounded-xl border border-slate-200 bg-white p-5">
-      <div className="text-xs font-medium uppercase tracking-wide text-slate-500">
-        {label}
-      </div>
-      <div className={`mt-2 text-2xl font-bold ${accent}`}>{value}</div>
+      <div className="text-xs font-medium uppercase tracking-wide text-slate-500">{label}</div>
+      <div className={`mt-2 text-xl font-bold ${accent}`}>{value}</div>
     </div>
   );
 }

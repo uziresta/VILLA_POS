@@ -18,9 +18,26 @@ export async function GET(request: NextRequest) {
         b.check_out_date >= from
     );
     const verified = db.payments.filter((p) => p.verification_status === "verified");
+    const periodExpenses = db.expenses.filter(
+      (e) => e.expense_date >= from && e.expense_date <= to
+    );
     let gross = 0;
     let refunds = 0;
-    const byProp = new Map<string, { property_id: string; property_name: string; bookings_count: number; nights_sold: number; booked_value_centavos: number; gross_collected_centavos: number; refunds_centavos: number }>();
+    let totalExpenses = 0;
+    const byCategory = new Map<string, number>();
+    const byProp = new Map<
+      string,
+      {
+        property_id: string;
+        property_name: string;
+        bookings_count: number;
+        nights_sold: number;
+        booked_value_centavos: number;
+        gross_collected_centavos: number;
+        refunds_centavos: number;
+        expenses_centavos: number;
+      }
+    >();
 
     for (const p of db.properties) {
       byProp.set(p.id, {
@@ -31,6 +48,7 @@ export async function GET(request: NextRequest) {
         booked_value_centavos: 0,
         gross_collected_centavos: 0,
         refunds_centavos: 0,
+        expenses_centavos: 0,
       });
     }
     for (const b of activeBookings) {
@@ -52,9 +70,16 @@ export async function GET(request: NextRequest) {
         if (row) row.refunds_centavos += tx.amount_centavos;
       }
     }
+    for (const e of periodExpenses) {
+      totalExpenses += e.amount_centavos;
+      byCategory.set(e.category, (byCategory.get(e.category) ?? 0) + e.amount_centavos);
+      const row = byProp.get(e.property_id);
+      if (row) row.expenses_centavos += e.amount_centavos;
+    }
     const totalDays = Math.max(1, Math.round((parseIsoDateUtc(to).getTime() - parseIsoDateUtc(from).getTime()) / 86_400_000) + 1);
     const activeUnits = db.units.filter((u) => u.is_active).length;
     const nightsSold = Array.from(byProp.values()).reduce((s, r) => s + r.nights_sold, 0);
+    const netRevenue = gross - refunds;
 
     return ok({
       from,
@@ -62,12 +87,23 @@ export async function GET(request: NextRequest) {
       currency_code: "PHP",
       gross_collected_centavos: gross,
       total_refunds_centavos: refunds,
-      net_revenue_centavos: gross - refunds,
+      net_revenue_centavos: netRevenue,
+      total_expenses_centavos: totalExpenses,
+      estimated_noi_centavos: netRevenue - totalExpenses,
       bookings_count: activeBookings.length,
       nights_sold: nightsSold,
       active_units_count: activeUnits,
       occupancy_rate_percent: activeUnits > 0 ? Math.min(100, Math.round((nightsSold / (totalDays * activeUnits)) * 1000) / 10) : 0,
-      by_property: Array.from(byProp.values()).map((r) => ({ ...r, net_revenue_centavos: r.gross_collected_centavos - r.refunds_centavos })),
+      expenses_by_category: Array.from(byCategory.entries()).map(([category, amount_centavos]) => ({
+        category,
+        amount_centavos,
+      })),
+      by_property: Array.from(byProp.values()).map((r) => ({
+        ...r,
+        net_revenue_centavos: r.gross_collected_centavos - r.refunds_centavos,
+        estimated_noi_centavos:
+          r.gross_collected_centavos - r.refunds_centavos - r.expenses_centavos,
+      })),
     });
   }
 
@@ -107,20 +143,33 @@ export async function GET(request: NextRequest) {
     .select("id, property_id")
     .eq("is_active", true);
 
-  if (propertyId) unitsQuery = unitsQuery.eq("property_id", propertyId);
+  let expensesQuery = supabase
+    .from("expenses")
+    .select("property_id, category, amount_centavos")
+    .gte("expense_date", from)
+    .lte("expense_date", to);
 
-  const [bookingsRes, paymentsRes, unitsRes] = await Promise.all([
+  if (propertyId) {
+    unitsQuery = unitsQuery.eq("property_id", propertyId);
+    expensesQuery = expensesQuery.eq("property_id", propertyId);
+  }
+
+  const [bookingsRes, paymentsRes, unitsRes, expensesRes] = await Promise.all([
     bookingsQuery,
     paymentsQuery,
     unitsQuery,
+    expensesQuery,
   ]);
 
   if (bookingsRes.error) return mapDbError(bookingsRes.error);
   if (paymentsRes.error) return mapDbError(paymentsRes.error);
   if (unitsRes.error) return mapDbError(unitsRes.error);
+  if (expensesRes.error) return mapDbError(expensesRes.error);
 
   let grossCollected = 0;
   let totalRefunds = 0;
+  let totalExpenses = 0;
+  const expensesByCategory = new Map<string, number>();
   const byProperty = new Map<
     string,
     {
@@ -131,6 +180,7 @@ export async function GET(request: NextRequest) {
       booked_value_centavos: number;
       gross_collected_centavos: number;
       refunds_centavos: number;
+      expenses_centavos: number;
     }
   >();
 
@@ -145,6 +195,7 @@ export async function GET(request: NextRequest) {
       booked_value_centavos: 0,
       gross_collected_centavos: 0,
       refunds_centavos: 0,
+      expenses_centavos: 0,
     };
     entry.bookings_count += 1;
     entry.nights_sold += b.nights ?? 0;
@@ -169,6 +220,17 @@ export async function GET(request: NextRequest) {
     }
   }
 
+  for (const e of expensesRes.data ?? []) {
+    totalExpenses += e.amount_centavos;
+    expensesByCategory.set(
+      e.category,
+      (expensesByCategory.get(e.category) ?? 0) + e.amount_centavos
+    );
+    if (byProperty.has(e.property_id)) {
+      byProperty.get(e.property_id)!.expenses_centavos += e.amount_centavos;
+    }
+  }
+
   const totalDays =
     Math.round(
       (parseIsoDateUtc(to).getTime() - parseIsoDateUtc(from).getTime()) /
@@ -184,6 +246,7 @@ export async function GET(request: NextRequest) {
     unitCount > 0
       ? Math.min(100, Math.round((totalNightsSold / totalAvailableUnitNights) * 1000) / 10)
       : 0;
+  const netRevenue = grossCollected - totalRefunds;
 
   return ok({
     from,
@@ -191,14 +254,21 @@ export async function GET(request: NextRequest) {
     currency_code: "PHP",
     gross_collected_centavos: grossCollected,
     total_refunds_centavos: totalRefunds,
-    net_revenue_centavos: grossCollected - totalRefunds,
+    net_revenue_centavos: netRevenue,
+    total_expenses_centavos: totalExpenses,
+    estimated_noi_centavos: netRevenue - totalExpenses,
     bookings_count: (bookingsRes.data ?? []).length,
     nights_sold: totalNightsSold,
     active_units_count: unitCount,
     occupancy_rate_percent: occupancyRatePercent,
+    expenses_by_category: Array.from(expensesByCategory.entries()).map(
+      ([category, amount_centavos]) => ({ category, amount_centavos })
+    ),
     by_property: Array.from(byProperty.values()).map((row) => ({
       ...row,
       net_revenue_centavos: row.gross_collected_centavos - row.refunds_centavos,
+      estimated_noi_centavos:
+        row.gross_collected_centavos - row.refunds_centavos - row.expenses_centavos,
     })),
   });
 }

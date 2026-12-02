@@ -1,7 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { Plus, RefreshCw } from "lucide-react";
+import { Download, Plus, RefreshCw } from "lucide-react";
+import { downloadCsv } from "@/lib/csv";
 import { formatPhp, pesosToCentavos } from "@/lib/money";
 import { BookingStatusBadge, PaymentStatusBadge } from "@/components/StatusBadge";
 import type { Booking, BookingStatus, Guest, Property } from "@/lib/types";
@@ -127,6 +128,27 @@ export default function BookingsPage() {
     load();
   }
 
+  function exportBookingsCsv() {
+    downloadCsv(
+      `villa-pos-bookings-${new Date().toISOString().slice(0, 10)}.csv`,
+      ["Ref", "Guest", "Property", "Unit", "Check-in", "Check-out", "Nights", "Guests", "Source", "Total (PHP)", "Status", "Payment Status"],
+      bookings.map((b) => [
+        b.booking_ref,
+        b.guest?.full_name ?? "",
+        b.property?.name ?? "",
+        b.rentable_unit?.name ?? "",
+        b.check_in_date,
+        b.check_out_date,
+        b.nights,
+        b.guest_count,
+        b.source,
+        (b.total_amount_centavos / 100).toFixed(2),
+        b.status,
+        b.payment_status,
+      ])
+    );
+  }
+
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -137,6 +159,12 @@ export default function BookingsPage() {
           </p>
         </div>
         <div className="flex items-center gap-2">
+          <button
+            onClick={exportBookingsCsv}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-100"
+          >
+            <Download className="h-3.5 w-3.5" /> Export CSV
+          </button>
           <button
             onClick={expireHolds}
             className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-100"

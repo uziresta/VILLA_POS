@@ -9,27 +9,38 @@ import type {
   BookingStatus,
   CalendarBlock,
   CalendarBlockReason,
+  CleaningTask,
+  Expense,
   Guest,
+  MaintenanceRequest,
+  MessageTemplate,
   PaymentEntryType,
   PaymentTransaction,
   PaymentVerificationStatus,
   Property,
   RentableUnit,
   StaffProfile,
+  SystemSettings,
 } from "./types";
 
 export function isDemoMode(): boolean {
   return process.env.DEMO_MODE === "true" && process.env.NODE_ENV !== "production";
 }
 
-interface DemoDb {
+export interface DemoDb {
   staff: StaffProfile;
+  staffList: StaffProfile[];
+  settings: SystemSettings;
   properties: Property[];
   units: RentableUnit[];
   guests: Guest[];
   bookings: Booking[];
   blocks: CalendarBlock[];
   payments: PaymentTransaction[];
+  expenses: Expense[];
+  cleaningTasks: CleaningTask[];
+  maintenanceRequests: MaintenanceRequest[];
+  messageTemplates: MessageTemplate[];
   auditLogs: Array<{
     id: string;
     actor_id: string | null;
@@ -63,18 +74,27 @@ function createInitialDemoDb(): DemoDb {
   const booking1Id = "44444444-4444-4444-8444-444444444401";
   const booking2Id = "44444444-4444-4444-8444-444444444402";
 
+  const p2 = createDefaultPhase2Data(now, ownerId, prop1Id, prop2Id, unit1Id, unit2Id);
+  const ownerProfile: StaffProfile = {
+    id: ownerId,
+    full_name: "Demo Owner",
+    email: "demo-owner@villa-pos.local",
+    phone: "+639170000000",
+    role: "owner",
+    is_active: true,
+    last_login_at: now,
+    created_at: now,
+    updated_at: now,
+  };
+
   return {
-    staff: {
-      id: ownerId,
-      full_name: "Demo Owner",
-      email: "demo-owner@villa-pos.local",
-      phone: "+639170000000",
-      role: "owner",
-      is_active: true,
-      last_login_at: now,
-      created_at: now,
-      updated_at: now,
-    },
+    staff: ownerProfile,
+    staffList: [ownerProfile],
+    settings: p2.settings,
+    expenses: p2.expenses,
+    cleaningTasks: p2.cleaningTasks,
+    maintenanceRequests: p2.maintenanceRequests,
+    messageTemplates: p2.messageTemplates,
     properties: [
       {
         id: prop1Id,
@@ -348,13 +368,139 @@ function createInitialDemoDb(): DemoDb {
   };
 }
 
+function createDefaultPhase2Data(now: string, ownerId: string, prop1Id: string, prop2Id: string, unit1Id: string, unit2Id: string) {
+  const settings: SystemSettings = {
+    id: 1,
+    business_name: "VILLA_POS Rentals",
+    contact_email: "owner@villa-pos.local",
+    contact_phone: "+639170000000",
+    currency_code: "PHP",
+    timezone: "Asia/Manila",
+    default_hold_hours: 24,
+    booking_ref_prefix: "VPOS",
+    default_cancellation_policy: "Free cancellation up to 7 days before check-in. Deposit non-refundable within 7 days.",
+    updated_at: now,
+  };
+
+  const expenses: Expense[] = [
+    {
+      id: "88888888-8888-4888-8888-888888888801",
+      property_id: prop1Id,
+      maintenance_request_id: null,
+      category: "utilities",
+      description: "Monthly electric & water bill",
+      amount_centavos: 185000,
+      currency_code: "PHP",
+      expense_date: isoOffset(-2),
+      vendor: "Meralco / Water District",
+      receipt_storage_path: null,
+      notes: "Sample utility expense",
+      recorded_by: ownerId,
+      created_at: now,
+      updated_at: now,
+    },
+    {
+      id: "88888888-8888-4888-8888-888888888802",
+      property_id: prop2Id,
+      maintenance_request_id: null,
+      category: "laundry",
+      description: "Linens & bath towels laundry service",
+      amount_centavos: 65000,
+      currency_code: "PHP",
+      expense_date: isoOffset(-1),
+      vendor: "Urbiztondo Laundry Hub",
+      receipt_storage_path: null,
+      notes: null,
+      recorded_by: ownerId,
+      created_at: now,
+      updated_at: now,
+    },
+  ];
+
+  const cleaningTasks: CleaningTask[] = [
+    {
+      id: "99999999-9999-4999-8999-999999999901",
+      property_id: prop1Id,
+      rentable_unit_id: unit1Id,
+      booking_id: "44444444-4444-4444-8444-444444444401",
+      scheduled_date: isoOffset(2),
+      assigned_to: null,
+      assigned_name: "Maria (Housekeeping)",
+      status: "scheduled",
+      checklist: [
+        { label: "Change bed linens & pillowcases", done: false },
+        { label: "Sanitize bathroom & restock toiletries", done: false },
+        { label: "Sweep, mop floors & wipe surfaces", done: false },
+        { label: "Check pool deck & outdoor furniture", done: false },
+      ],
+      completed_at: null,
+      notes: "Post-checkout turnover for Main Villa",
+      created_at: now,
+      updated_at: now,
+    },
+  ];
+
+  const maintenanceRequests: MaintenanceRequest[] = [
+    {
+      id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaa01",
+      property_id: prop1Id,
+      rentable_unit_id: unit2Id,
+      title: "Split-type AC filter cleaning & freon check",
+      description: "Cooling felt weak during last stay.",
+      priority: "high",
+      status: "in_progress",
+      assigned_to: null,
+      assigned_contractor: "CoolBreeze Tagaytay Tech",
+      cost_centavos: 120000,
+      currency_code: "PHP",
+      resolution_notes: null,
+      resolved_at: null,
+      created_at: now,
+      updated_at: now,
+    },
+  ];
+
+  const messageTemplates: MessageTemplate[] = [
+    { id: "tpl-1", slug: "inquiry_response", name: "Inquiry Response", category: "inquiry", subject: "Availability & Rates for {{property_name}}", body: "Hi {{guest_name}}, thank you for inquiring about {{property_name}} ({{unit_name}}) for {{check_in_date}} to {{check_out_date}}. Total estimated rate is {{total_amount}}. Let us know if you would like us to place a 24-hour hold!", is_active: true, updated_at: now },
+    { id: "tpl-2", slug: "booking_confirmation", name: "Booking Confirmation", category: "booking", subject: "Booking Confirmed: {{booking_ref}}", body: "Hi {{guest_name}}, your booking {{booking_ref}} at {{property_name}} — {{unit_name}} is confirmed! Check-in: {{check_in_date}}, Check-out: {{check_out_date}}. Total: {{total_amount}}.", is_active: true, updated_at: now },
+    { id: "tpl-3", slug: "payment_instructions", name: "Payment Instructions", category: "payment", subject: "Payment Details for Booking {{booking_ref}}", body: "Hi {{guest_name}}, to confirm booking {{booking_ref}}, please settle the deposit/balance of {{balance_due}} and send your payment reference so we can verify it.", is_active: true, updated_at: now },
+    { id: "tpl-4", slug: "payment_reminder", name: "Payment Reminder", category: "payment", subject: "Friendly Payment Reminder: {{booking_ref}}", body: "Hi {{guest_name}}, this is a reminder that booking {{booking_ref}} ({{check_in_date}}–{{check_out_date}}) has a remaining balance of {{balance_due}}. Please let us know once settled.", is_active: true, updated_at: now },
+    { id: "tpl-5", slug: "pre_arrival", name: "Pre-Arrival Instructions", category: "arrival", subject: "Getting Ready for Your Stay at {{property_name}}", body: "Hi {{guest_name}}, we look forward to welcoming you on {{check_in_date}} at {{property_name}} ({{unit_name}}). Please share your estimated arrival time so our team can prepare.", is_active: true, updated_at: now },
+    { id: "tpl-6", slug: "check_in_instructions", name: "Check-in Instructions", category: "arrival", subject: "Check-in Details for {{booking_ref}}", body: "Hi {{guest_name}}, welcome to {{property_name}}! Your unit {{unit_name}} will be ready for check-in on {{check_in_date}}. Please present booking ref {{booking_ref}} upon arrival.", is_active: true, updated_at: now },
+    { id: "tpl-7", slug: "checkout_reminder", name: "Checkout Reminder", category: "departure", subject: "Checkout Reminder for {{unit_name}}", body: "Hi {{guest_name}}, friendly reminder that checkout for {{unit_name}} is on {{check_out_date}}. Please double-check personal belongings and leave keys as instructed.", is_active: true, updated_at: now },
+    { id: "tpl-8", slug: "thank_you", name: "Thank-You Message", category: "post_stay", subject: "Thank You for Staying at {{property_name}}!", body: "Hi {{guest_name}}, thank you for staying with us at {{property_name}}! We hope you had a wonderful stay and look forward to hosting you again.", is_active: true, updated_at: now },
+    { id: "tpl-9", slug: "review_request", name: "Review Request", category: "post_stay", subject: "How Was Your Stay at {{property_name}}?", body: "Hi {{guest_name}}, thank you again for choosing {{property_name}} ({{booking_ref}}). We would love to hear your feedback or a quick review of your stay!", is_active: true, updated_at: now },
+  ];
+
+  return { settings, expenses, cleaningTasks, maintenanceRequests, messageTemplates };
+}
+
 export function readDemoDb(): DemoDb {
   if (!fs.existsSync(DEMO_FILE)) {
     const initial = createInitialDemoDb();
     fs.writeFileSync(DEMO_FILE, JSON.stringify(initial, null, 2), "utf-8");
     return initial;
   }
-  return JSON.parse(fs.readFileSync(DEMO_FILE, "utf-8")) as DemoDb;
+  const raw = JSON.parse(fs.readFileSync(DEMO_FILE, "utf-8")) as Partial<DemoDb>;
+  const now = new Date().toISOString();
+  const ownerId = raw.staff?.id ?? "00000000-0000-4000-8000-000000000001";
+  const prop1Id = raw.properties?.[0]?.id ?? "11111111-1111-4111-8111-111111111101";
+  const prop2Id = raw.properties?.[1]?.id ?? "11111111-1111-4111-8111-111111111102";
+  const unit1Id = raw.units?.[0]?.id ?? "22222222-2222-4222-8222-222222222201";
+  const unit2Id = raw.units?.[1]?.id ?? "22222222-2222-4222-8222-222222222202";
+  const p2 = createDefaultPhase2Data(now, ownerId, prop1Id, prop2Id, unit1Id, unit2Id);
+
+  let migrated = false;
+  if (!raw.staffList && raw.staff) { raw.staffList = [raw.staff]; migrated = true; }
+  if (!raw.settings) { raw.settings = p2.settings; migrated = true; }
+  if (!raw.expenses) { raw.expenses = p2.expenses; migrated = true; }
+  if (!raw.cleaningTasks) { raw.cleaningTasks = p2.cleaningTasks; migrated = true; }
+  if (!raw.maintenanceRequests) { raw.maintenanceRequests = p2.maintenanceRequests; migrated = true; }
+  if (!raw.messageTemplates) { raw.messageTemplates = p2.messageTemplates; migrated = true; }
+
+  const db = raw as DemoDb;
+  if (migrated) writeDemoDb(db);
+  return db;
 }
 
 export function writeDemoDb(db: DemoDb) {

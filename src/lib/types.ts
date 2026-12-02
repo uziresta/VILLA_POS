@@ -181,3 +181,124 @@ export interface PaymentTransaction {
   recorded_by: string;
   created_at: string;
 }
+
+// Phase 2 — Operations Types
+export type ExpenseCategory =
+  | "cleaning"
+  | "laundry"
+  | "utilities"
+  | "internet"
+  | "repairs_maintenance"
+  | "supplies_toiletries"
+  | "staff_payments"
+  | "rent_mortgage"
+  | "marketing"
+  | "other";
+
+export type CleaningTaskStatus =
+  | "not_scheduled"
+  | "scheduled"
+  | "in_progress"
+  | "completed"
+  | "issue_reported";
+
+export type MaintenancePriority = "low" | "medium" | "high" | "urgent";
+export type MaintenanceStatus = "open" | "in_progress" | "resolved" | "closed";
+
+export interface Expense {
+  id: string;
+  property_id: string;
+  maintenance_request_id: string | null;
+  category: ExpenseCategory;
+  description: string;
+  amount_centavos: number;
+  currency_code: string;
+  expense_date: string;
+  vendor: string | null;
+  receipt_storage_path: string | null;
+  notes: string | null;
+  recorded_by: string;
+  created_at: string;
+  updated_at: string;
+  property?: Pick<Property, "id" | "code" | "name">;
+}
+
+export interface CleaningChecklistItem {
+  label: string;
+  done: boolean;
+}
+
+export interface CleaningTask {
+  id: string;
+  property_id: string;
+  rentable_unit_id: string;
+  booking_id: string | null;
+  scheduled_date: string;
+  assigned_to: string | null;
+  assigned_name: string | null;
+  status: CleaningTaskStatus;
+  checklist: CleaningChecklistItem[];
+  completed_at: string | null;
+  notes: string | null;
+  created_at: string;
+  updated_at: string;
+  property?: Pick<Property, "id" | "code" | "name">;
+  rentable_unit?: Pick<RentableUnit, "id" | "code" | "name">;
+  booking?: Pick<Booking, "id" | "booking_ref" | "check_out_date">;
+}
+
+export interface MaintenanceRequest {
+  id: string;
+  property_id: string;
+  rentable_unit_id: string | null;
+  title: string;
+  description: string | null;
+  priority: MaintenancePriority;
+  status: MaintenanceStatus;
+  assigned_to: string | null;
+  assigned_contractor: string | null;
+  cost_centavos: number;
+  currency_code: string;
+  resolution_notes: string | null;
+  resolved_at: string | null;
+  expense_logged?: boolean;
+  created_at: string;
+  updated_at: string;
+  property?: Pick<Property, "id" | "code" | "name">;
+  rentable_unit?: Pick<RentableUnit, "id" | "code" | "name">;
+}
+
+export interface MessageTemplate {
+  id: string;
+  slug: string;
+  name: string;
+  category: string;
+  subject: string | null;
+  body: string;
+  is_active: boolean;
+  updated_at: string;
+}
+
+export interface SystemSettings {
+  id: number;
+  business_name: string;
+  contact_email: string | null;
+  contact_phone: string | null;
+  currency_code: string;
+  timezone: string;
+  default_hold_hours: number;
+  booking_ref_prefix: string;
+  default_cancellation_policy: string | null;
+  updated_at: string;
+}
+
+export interface AuditLogRow {
+  id: string;
+  actor_id: string | null;
+  action: string;
+  entity_type: string;
+  entity_id: string;
+  before_data?: unknown;
+  after_data?: unknown;
+  created_at: string;
+}

@@ -35,6 +35,7 @@ export async function GET(request: NextRequest) {
     const refunds = db.payments
       .filter((p) => p.verification_status === "verified" && p.entry_type === "refund")
       .reduce((s, p) => s + p.amount_centavos, 0);
+    const monthlyExpenses = db.expenses.reduce((s, e) => s + e.amount_centavos, 0);
 
     return ok({
       date: today,
@@ -49,6 +50,7 @@ export async function GET(request: NextRequest) {
       monthly_gross_revenue_centavos: gross,
       monthly_refunds_centavos: refunds,
       monthly_net_revenue_centavos: gross - refunds,
+      monthly_expenses_centavos: monthlyExpenses,
       occupancy_rate_percent: totalUnits > 0 ? Math.round((occupied.size / totalUnits) * 1000) / 10 : 0,
       upcoming_reservations: activeBookings.filter((b) => b.check_in_date >= today).slice(0, 10),
       recent_activity: db.auditLogs.slice(0, 10),

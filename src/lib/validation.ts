@@ -175,3 +175,117 @@ export const verifyPaymentSchema = z.object({
   verification_status: z.enum(["verified", "rejected"]),
   notes: z.string().trim().max(1000).nullable().optional(),
 });
+
+// Phase 2 — Operations Schemas
+export const expenseCategoryEnum = z.enum([
+  "cleaning",
+  "laundry",
+  "utilities",
+  "internet",
+  "repairs_maintenance",
+  "supplies_toiletries",
+  "staff_payments",
+  "rent_mortgage",
+  "marketing",
+  "other",
+]);
+
+export const createExpenseSchema = z.object({
+  property_id: z.string().uuid(),
+  maintenance_request_id: z.string().uuid().nullable().optional(),
+  category: expenseCategoryEnum,
+  description: z.string().trim().min(2).max(300),
+  amount_centavos: z.number().int().min(1),
+  expense_date: isoDate,
+  vendor: z.string().trim().max(150).nullable().optional(),
+  receipt_storage_path: z.string().trim().max(500).nullable().optional(),
+  notes: z.string().trim().max(1000).nullable().optional(),
+});
+
+export const createCleaningTaskSchema = z.object({
+  rentable_unit_id: z.string().uuid(),
+  booking_id: z.string().uuid().nullable().optional(),
+  scheduled_date: isoDate,
+  assigned_to: z.string().uuid().nullable().optional(),
+  assigned_name: z.string().trim().max(120).nullable().optional(),
+  status: z
+    .enum(["not_scheduled", "scheduled", "in_progress", "completed", "issue_reported"])
+    .default("scheduled"),
+  checklist: z
+    .array(z.object({ label: z.string().trim().min(1), done: z.boolean() }))
+    .default([
+      { label: "Change bed linens & pillowcases", done: false },
+      { label: "Sanitize bathroom & restock toiletries", done: false },
+      { label: "Sweep, mop floors & wipe surfaces", done: false },
+      { label: "Check AC, lights & appliances", done: false },
+      { label: "Empty trash bins & lock windows", done: false },
+    ]),
+  notes: z.string().trim().max(1000).nullable().optional(),
+});
+
+export const updateCleaningTaskSchema = z.object({
+  scheduled_date: isoDate.optional(),
+  assigned_to: z.string().uuid().nullable().optional(),
+  assigned_name: z.string().trim().max(120).nullable().optional(),
+  status: z
+    .enum(["not_scheduled", "scheduled", "in_progress", "completed", "issue_reported"])
+    .optional(),
+  checklist: z
+    .array(z.object({ label: z.string().trim().min(1), done: z.boolean() }))
+    .optional(),
+  notes: z.string().trim().max(1000).nullable().optional(),
+});
+
+export const createMaintenanceSchema = z.object({
+  property_id: z.string().uuid(),
+  rentable_unit_id: z.string().uuid().nullable().optional(),
+  title: z.string().trim().min(2).max(200),
+  description: z.string().trim().max(2000).nullable().optional(),
+  priority: z.enum(["low", "medium", "high", "urgent"]).default("medium"),
+  assigned_to: z.string().uuid().nullable().optional(),
+  assigned_contractor: z.string().trim().max(150).nullable().optional(),
+  cost_centavos: nonNegInt.default(0),
+});
+
+export const updateMaintenanceSchema = z.object({
+  title: z.string().trim().min(2).max(200).optional(),
+  description: z.string().trim().max(2000).nullable().optional(),
+  priority: z.enum(["low", "medium", "high", "urgent"]).optional(),
+  status: z.enum(["open", "in_progress", "resolved", "closed"]).optional(),
+  assigned_to: z.string().uuid().nullable().optional(),
+  assigned_contractor: z.string().trim().max(150).nullable().optional(),
+  cost_centavos: nonNegInt.optional(),
+  resolution_notes: z.string().trim().max(2000).nullable().optional(),
+});
+
+export const updateTemplateSchema = z.object({
+  name: z.string().trim().min(2).max(120).optional(),
+  subject: z.string().trim().max(200).nullable().optional(),
+  body: z.string().trim().min(5).max(4000).optional(),
+  is_active: z.boolean().optional(),
+});
+
+export const updateStaffSchema = z.object({
+  full_name: z.string().trim().min(2).max(120).optional(),
+  phone: z.string().trim().max(30).nullable().optional(),
+  role: z
+    .enum([
+      "owner",
+      "property_manager",
+      "booking_staff",
+      "finance_staff",
+      "cleaner",
+      "maintenance_staff",
+    ])
+    .optional(),
+  is_active: z.boolean().optional(),
+});
+
+export const updateSettingsSchema = z.object({
+  business_name: z.string().trim().min(2).max(120).optional(),
+  contact_email: z.string().trim().email().nullable().optional(),
+  contact_phone: z.string().trim().max(30).nullable().optional(),
+  default_hold_hours: z.number().int().min(1).max(168).optional(),
+  booking_ref_prefix: z.string().trim().min(2).max(10).optional(),
+  default_cancellation_policy: z.string().trim().max(2000).nullable().optional(),
+});

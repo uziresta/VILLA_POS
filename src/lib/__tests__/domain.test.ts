@@ -11,6 +11,8 @@ import {
   isLockingBookingStatus,
 } from "../booking-rules";
 import { hasPermission } from "../rbac";
+import { buildCsv, escapeCsvCell } from "../csv";
+import { renderMessageTemplate } from "../templates";
 
 describe("Money & PHP Centavo Pricing", () => {
   it("formats and parses centavos without floating point drift", () => {
@@ -106,5 +108,24 @@ describe("RBAC Matrix", () => {
     expect(hasPermission("finance_staff", "payments:verify")).toBe(true);
     expect(hasPermission("finance_staff", "bookings:write")).toBe(false);
     expect(hasPermission("cleaner", "payments:read")).toBe(false);
+    expect(hasPermission("cleaner", "cleaning:write")).toBe(true);
+    expect(hasPermission("finance_staff", "expenses:write")).toBe(true);
+  });
+});
+
+describe("Phase 2 — CSV Export & Message Templates", () => {
+  it("sanitizes spreadsheet formula injection and quotes commas", () => {
+    expect(escapeCsvCell("=SUM(A1:A5)")).toBe("'=SUM(A1:A5)");
+    expect(escapeCsvCell("Tagaytay, Cavite")).toBe('"Tagaytay, Cavite"');
+    const csv = buildCsv(["Name", "Amount"], [["Villa A", "1500.00"]]);
+    expect(csv.startsWith("\uFEFFName,Amount\r\n")).toBe(true);
+  });
+
+  it("renders message template placeholders and preserves unknown ones", () => {
+    const out = renderMessageTemplate("Hi {{guest_name}}, ref {{booking_ref}} ({{unknown_var}})", {
+      guest_name: "Alex",
+      booking_ref: "VPOS-202612-0001",
+    });
+    expect(out).toBe("Hi Alex, ref VPOS-202612-0001 ({{unknown_var}})");
   });
 });
