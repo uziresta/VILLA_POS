@@ -6,21 +6,37 @@ import {
   requireAuth,
   writeAuditLog,
 } from "@/lib/api-helpers";
+import { isDemoMode, readDemoDb, writeDemoDb } from "@/lib/demo-store";
 import { updateUnitSchema } from "@/lib/validation";
 
 export async function PATCH(
   request: NextRequest,
   context: { params: Promise<{ unitId: string }> }
 ) {
-  const auth = await requireAuth("properties:write");
-  if ("response" in auth) return auth.response;
-
   const { unitId } = await context.params;
   const body = await request.json().catch(() => null);
   const parsed = updateUnitSchema.safeParse(body);
   if (!parsed.success) {
     return apiError(400, "VALIDATION_ERROR", "Invalid unit update payload.", parsed.error.flatten());
   }
+
+  if (isDemoMode()) {
+    const db = readDemoDb();
+    const unit = db.units.find((u) => u.id === unitId);
+    if (!unit) return apiError(404, "NOT_FOUND", "Rentable unit not found.");
+    Object.assign(unit, {
+      ...parsed.data,
+      ...(typeof parsed.data.code === "string"
+        ? { code: parsed.data.code.toUpperCase() }
+        : {}),
+      updated_at: new Date().toISOString(),
+    });
+    writeDemoDb(db);
+    return ok(unit);
+  }
+
+  const auth = await requireAuth("properties:write");
+  if ("response" in auth) return auth.response;
 
   const { supabase, staff } = auth.ctx;
   const { data: before } = await supabase

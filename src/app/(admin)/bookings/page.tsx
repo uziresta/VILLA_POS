@@ -20,6 +20,7 @@ export default function BookingsPage() {
     available: boolean;
     totalCentavos: number;
     nights: number;
+    appliedTierLabel: string | null;
   } | null>(null);
 
   const [form, setForm] = useState({
@@ -68,7 +69,7 @@ export default function BookingsPage() {
   async function checkAvailability() {
     if (!form.rentable_unit_id || !form.check_in_date || !form.check_out_date) return;
     const res = await fetch(
-      `/api/v1/availability/check?unit_id=${form.rentable_unit_id}&check_in=${form.check_in_date}&check_out=${form.check_out_date}`
+      `/api/v1/availability/check?unit_id=${form.rentable_unit_id}&check_in=${form.check_in_date}&check_out=${form.check_out_date}&guest_count=${form.guest_count || 10}`
     );
     const json = await res.json();
     if (res.ok && json.data) {
@@ -76,6 +77,7 @@ export default function BookingsPage() {
         available: json.data.available,
         totalCentavos: json.data.quote.totalAmountCentavos,
         nights: json.data.quote.nights,
+        appliedTierLabel: json.data.quote.appliedTierLabel ?? null,
       });
     }
   }
@@ -321,7 +323,7 @@ export default function BookingsPage() {
               }`}
             >
               {quoteInfo.available
-                ? `Available! ${quoteInfo.nights} night(s) — Estimated Total: ${formatPhp(quoteInfo.totalCentavos)}`
+                ? `Available! ${quoteInfo.nights} night(s)${quoteInfo.appliedTierLabel ? ` (${quoteInfo.appliedTierLabel})` : ""} — Estimated Total: ${formatPhp(quoteInfo.totalCentavos)}`
                 : "Conflict detected: selected unit is not available for those dates."}
             </div>
           )}

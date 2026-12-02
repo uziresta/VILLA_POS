@@ -1,4 +1,10 @@
-import type { BookingStatus, PaymentEntryType, PaymentStatus, PaymentVerificationStatus } from "./types";
+import type {
+  BookingStatus,
+  PaxPricingTier,
+  PaymentEntryType,
+  PaymentStatus,
+  PaymentVerificationStatus,
+} from "./types";
 
 /**
  * Format integer centavos as PHP currency (e.g., 150000 -> "₱1,500.00").
@@ -34,12 +40,16 @@ export interface PricingQuoteInput {
   weekendNightlyRateCentavos?: number | null;
   cleaningFeeCentavos?: number;
   extraGuestFeeCentavos?: number;
+  extraGuestFeePerNightCentavos?: number;
+  guestCount?: number;
+  pricingTiers?: PaxPricingTier[];
   discountCentavos?: number;
   taxCentavos?: number;
 }
 
 export interface PricingQuote {
   nights: number;
+  appliedTierLabel: string | null;
   nightlyRateSnapshotCentavos: number;
   nightsSubtotalCentavos: number;
   cleaningFeeCentavos: number;
@@ -50,7 +60,36 @@ export interface PricingQuote {
 }
 
 /**
+ * Resolve matching pax pricing tier for a given guest count.
+ */
+export function resolvePaxTier(
+  pricingTiers: PaxPricingTier[] | undefined,
+  guestCount: number | undefined
+): { tier: PaxPricingTier | null; excessGuests: number } {
+  if (!pricingTiers || pricingTiers.length === 0 || !guestCount || guestCount <= 0) {
+    return { tier: null, excessGuests: 0 };
+  }
+  const sorted = [...pricingTiers].sort((a, b) => a.max_guests - b.max_guests);
+  const exact = sorted.find(
+    (t) => guestCount >= t.min_guests && guestCount <= t.max_guests
+  );
+  if (exact) return { tier: exact, excessGuests: 0 };
+
+  // If guestCount is below first tier's min_guests, use the lowest tier
+  if (guestCount < sorted[0].min_guests) {
+    return { tier: sorted[0], excessGuests: 0 };
+  }
+  // If guestCount exceeds highest tier's max_guests, use highest tier + excess pax
+  const highest = sorted[sorted.length - 1];
+  return {
+    tier: highest,
+    excessGuests: Math.max(0, guestCount - highest.max_guests),
+  };
+}
+
+/**
  * Compute server-side booking pricing snapshot using integer centavos only.
+ * Supports pax-tiered weekday/weekend rates + excess pax fees.
  * Weekend nights are Friday (5) and Saturday (6) in UTC date arithmetic for YYYY-MM-DD.
  */
 export function computeBookingQuote(input: PricingQuoteInput): PricingQuote {
@@ -61,20 +100,26 @@ export function computeBookingQuote(input: PricingQuoteInput): PricingQuote {
     throw new Error("check_out_date must be after check_in_date");
   }
 
+  const { tier, excessGuests } = resolvePaxTier(input.pricingTiers, input.guestCount);
+  const weekdayRate = tier ? tier.weekday_rate_centavos : input.baseNightlyRateCentavos;
+  const weekendRate = tier
+    ? tier.weekend_rate_centavos ?? tier.weekday_rate_centavos
+    : input.weekendNightlyRateCentavos ?? input.baseNightlyRateCentavos;
+
   let nightsSubtotal = 0;
   for (let i = 0; i < diffDays; i++) {
     const d = new Date(start.getTime() + i * 86_400_000);
     const dayOfWeek = d.getUTCDay(); // 0=Sun, 5=Fri, 6=Sat
     const isWeekend = dayOfWeek === 5 || dayOfWeek === 6;
-    const rate =
-      isWeekend && input.weekendNightlyRateCentavos != null
-        ? input.weekendNightlyRateCentavos
-        : input.baseNightlyRateCentavos;
-    nightsSubtotal += rate;
+    nightsSubtotal += isWeekend ? weekendRate : weekdayRate;
   }
 
   const cleaning = input.cleaningFeeCentavos ?? 0;
-  const extraGuest = input.extraGuestFeeCentavos ?? 0;
+  const excessCharge =
+    excessGuests > 0 && input.extraGuestFeePerNightCentavos
+      ? excessGuests * input.extraGuestFeePerNightCentavos * diffDays
+      : 0;
+  const extraGuest = (input.extraGuestFeeCentavos ?? 0) + excessCharge;
   const discount = input.discountCentavos ?? 0;
   const tax = input.taxCentavos ?? 0;
 
@@ -83,6 +128,11 @@ export function computeBookingQuote(input: PricingQuoteInput): PricingQuote {
 
   return {
     nights: diffDays,
+    appliedTierLabel: tier
+      ? excessGuests > 0
+        ? `${tier.label} + ${excessGuests} extra pax`
+        : tier.label
+      : null,
     nightlyRateSnapshotCentavos: avgNightly,
     nightsSubtotalCentavos: nightsSubtotal,
     cleaningFeeCentavos: cleaning,

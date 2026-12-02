@@ -55,8 +55,8 @@ function buildSuggestedReply(params: {
 
 Schedule: Check-in 2:00 PM • Check-out 11:00 AM next day (22-Hour Stay)
 
-Rate Breakdown:
-• Stay (${params.quote.nights}n): ${formatPhp(params.quote.nightsSubtotalCentavos)}${params.quote.cleaningFeeCentavos > 0 ? `\n• Cleaning Fee: ${formatPhp(params.quote.cleaningFeeCentavos)}` : ""}
+Rate Breakdown:${params.quote.appliedTierLabel ? `\n• Rate Tier: ${params.quote.appliedTierLabel}` : ""}
+• Stay (${params.quote.nights}n): ${formatPhp(params.quote.nightsSubtotalCentavos)}${params.quote.extraGuestFeeCentavos > 0 ? `\n• Extra Pax Fee: ${formatPhp(params.quote.extraGuestFeeCentavos)}` : ""}${params.quote.cleaningFeeCentavos > 0 ? `\n• Cleaning Fee: ${formatPhp(params.quote.cleaningFeeCentavos)}` : ""}
 • Total: ${formatPhp(params.quote.totalAmountCentavos)}
 
 Would you like us to place a ${params.holdHours}-hour pending hold while you settle the reservation deposit?`;
@@ -103,6 +103,9 @@ export async function POST(request: NextRequest) {
             baseNightlyRateCentavos: u.base_nightly_rate_centavos,
             weekendNightlyRateCentavos: u.weekend_nightly_rate_centavos,
             cleaningFeeCentavos: u.cleaning_fee_centavos,
+            extraGuestFeePerNightCentavos: u.extra_guest_fee_centavos,
+            guestCount,
+            pricingTiers: u.pricing_tiers,
           })
         : null;
 
@@ -211,6 +214,9 @@ export async function POST(request: NextRequest) {
           baseNightlyRateCentavos: u.base_nightly_rate_centavos,
           weekendNightlyRateCentavos: u.weekend_nightly_rate_centavos,
           cleaningFeeCentavos: u.cleaning_fee_centavos,
+          extraGuestFeePerNightCentavos: u.extra_guest_fee_centavos,
+          guestCount,
+          pricingTiers: u.pricing_tiers,
         })
       : null;
 

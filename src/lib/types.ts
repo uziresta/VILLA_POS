@@ -79,6 +79,14 @@ export interface Property {
   rentable_units?: RentableUnit[];
 }
 
+export interface PaxPricingTier {
+  label: string;
+  min_guests: number;
+  max_guests: number;
+  weekday_rate_centavos: number;
+  weekend_rate_centavos?: number | null;
+}
+
 export interface RentableUnit {
   id: string;
   property_id: string;
@@ -97,6 +105,7 @@ export interface RentableUnit {
   cleaning_fee_centavos: number;
   security_deposit_centavos: number;
   extra_guest_fee_centavos: number;
+  pricing_tiers?: PaxPricingTier[];
   is_active: boolean;
   archived_at: string | null;
   created_at: string;

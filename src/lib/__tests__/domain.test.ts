@@ -38,6 +38,47 @@ describe("Money & PHP Centavo Pricing", () => {
     expect(quote.totalAmountCentavos).toBe(1800000 + 80000 - 30000);
   });
 
+  it("applies pax-tiered rates (10 pax vs 20 pax) and excess pax fees", () => {
+    const tiers = [
+      { label: "Up to 10 pax", min_guests: 1, max_guests: 10, weekday_rate_centavos: 1200000, weekend_rate_centavos: 1500000 },
+      { label: "11-20 pax", min_guests: 11, max_guests: 20, weekday_rate_centavos: 1800000, weekend_rate_centavos: 2200000 },
+    ];
+    // 2026-12-03 (Thu weekday) -> 2026-12-04
+    const q10 = computeBookingQuote({
+      checkInDate: "2026-12-03",
+      checkOutDate: "2026-12-04",
+      baseNightlyRateCentavos: 1200000,
+      guestCount: 10,
+      pricingTiers: tiers,
+    });
+    expect(q10.appliedTierLabel).toBe("Up to 10 pax");
+    expect(q10.totalAmountCentavos).toBe(1200000);
+
+    // 2026-12-04 (Fri weekend) -> 2026-12-05 for 20 pax
+    const q20 = computeBookingQuote({
+      checkInDate: "2026-12-04",
+      checkOutDate: "2026-12-05",
+      baseNightlyRateCentavos: 1200000,
+      guestCount: 20,
+      pricingTiers: tiers,
+    });
+    expect(q20.appliedTierLabel).toBe("11-20 pax");
+    expect(q20.totalAmountCentavos).toBe(2200000);
+
+    // 22 pax = 20-pax tier + 2 extra pax * ₱500
+    const q22 = computeBookingQuote({
+      checkInDate: "2026-12-03",
+      checkOutDate: "2026-12-04",
+      baseNightlyRateCentavos: 1200000,
+      guestCount: 22,
+      pricingTiers: tiers,
+      extraGuestFeePerNightCentavos: 50000,
+    });
+    expect(q22.appliedTierLabel).toBe("11-20 pax + 2 extra pax");
+    expect(q22.extraGuestFeeCentavos).toBe(100000);
+    expect(q22.totalAmountCentavos).toBe(1900000);
+  });
+
   it("derives payment statuses strictly from verified ledger rows", () => {
     const unpaid = derivePaymentStatus({
       totalAmountCentavos: 1000000,

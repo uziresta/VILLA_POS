@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Building2, Check, Copy } from "lucide-react";
 import { computeBookingQuote, formatPhp } from "@/lib/money";
+import type { PaxPricingTier } from "@/lib/types";
 
 interface PublicUnit {
   id: string;
@@ -14,6 +15,8 @@ interface PublicUnit {
   base_nightly_rate_centavos: number;
   weekend_nightly_rate_centavos: number | null;
   cleaning_fee_centavos: number;
+  extra_guest_fee_centavos: number;
+  pricing_tiers: PaxPricingTier[];
   check_in_time: string;
   check_out_time: string;
 }
@@ -83,9 +86,12 @@ export default function PublicAvailabilityPage() {
         baseNightlyRateCentavos: selectedUnit.base_nightly_rate_centavos,
         weekendNightlyRateCentavos: selectedUnit.weekend_nightly_rate_centavos,
         cleaningFeeCentavos: selectedUnit.cleaning_fee_centavos,
+        extraGuestFeePerNightCentavos: selectedUnit.extra_guest_fee_centavos,
+        guestCount: Number(pax) || 10,
+        pricingTiers: selectedUnit.pricing_tiers,
       });
       quoteTotal = formatPhp(q.totalAmountCentavos);
-      estimateText = `Hi! I'd like to inquire about ${selectedUnit.property_name} — ${selectedUnit.unit_name} for ${checkIn} to ${checkOut} (${q.nights} nights) for ${pax} pax. Estimated total: ${quoteTotal}. Is it still available?`;
+      estimateText = `Hi! I'd like to inquire about ${selectedUnit.property_name} — ${selectedUnit.unit_name} for ${checkIn} to ${checkOut} (${q.nights} nights, 2:00 PM check-in / 11:00 AM check-out) for ${pax} pax${q.appliedTierLabel ? ` (${q.appliedTierLabel})` : ""}. Estimated total: ${quoteTotal}. Is it still available?`;
     } catch {
       quoteTotal = null;
     }

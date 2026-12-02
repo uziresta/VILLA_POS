@@ -121,13 +121,16 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  // Server-computed pricing snapshot
+  // Server-computed pricing snapshot (pax-tiered if configured)
   const quote = computeBookingQuote({
     checkInDate: input.check_in_date,
     checkOutDate: input.check_out_date,
     baseNightlyRateCentavos: unit.base_nightly_rate_centavos,
     weekendNightlyRateCentavos: unit.weekend_nightly_rate_centavos,
     cleaningFeeCentavos: unit.cleaning_fee_centavos,
+    extraGuestFeePerNightCentavos: unit.extra_guest_fee_centavos,
+    guestCount: input.guest_count,
+    pricingTiers: unit.pricing_tiers,
     discountCentavos: input.discount_centavos,
     taxCentavos: input.tax_centavos,
   });

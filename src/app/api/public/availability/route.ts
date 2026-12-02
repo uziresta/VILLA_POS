@@ -35,6 +35,8 @@ export async function GET(request: NextRequest) {
           base_nightly_rate_centavos: u.base_nightly_rate_centavos,
           weekend_nightly_rate_centavos: u.weekend_nightly_rate_centavos,
           cleaning_fee_centavos: u.cleaning_fee_centavos,
+          extra_guest_fee_centavos: u.extra_guest_fee_centavos,
+          pricing_tiers: u.pricing_tiers ?? [],
           check_in_time: prop.default_check_in_time,
           check_out_time: prop.default_check_out_time,
         };
@@ -87,7 +89,7 @@ export async function GET(request: NextRequest) {
     supabase
       .from("rentable_units")
       .select(
-        "id, name, max_guests, bedrooms, bathrooms, base_nightly_rate_centavos, weekend_nightly_rate_centavos, cleaning_fee_centavos, property:properties(name, is_active, default_check_in_time, default_check_out_time)"
+        "id, name, max_guests, bedrooms, bathrooms, base_nightly_rate_centavos, weekend_nightly_rate_centavos, cleaning_fee_centavos, extra_guest_fee_centavos, pricing_tiers, property:properties(name, is_active, default_check_in_time, default_check_out_time)"
       )
       .eq("is_active", true),
     supabase
@@ -117,6 +119,8 @@ export async function GET(request: NextRequest) {
         base_nightly_rate_centavos: u.base_nightly_rate_centavos,
         weekend_nightly_rate_centavos: u.weekend_nightly_rate_centavos,
         cleaning_fee_centavos: u.cleaning_fee_centavos,
+        extra_guest_fee_centavos: u.extra_guest_fee_centavos ?? 0,
+        pricing_tiers: u.pricing_tiers ?? [],
         check_in_time: prop.default_check_in_time,
         check_out_time: prop.default_check_out_time,
       };

@@ -23,12 +23,25 @@ export const updatePropertySchema = createPropertySchema.partial().extend({
   is_active: z.boolean().optional(),
 });
 
+export const paxPricingTierSchema = z
+  .object({
+    label: z.string().trim().min(1).max(60),
+    min_guests: z.number().int().min(1).max(200),
+    max_guests: z.number().int().min(1).max(200),
+    weekday_rate_centavos: nonNegInt,
+    weekend_rate_centavos: nonNegInt.nullable().optional(),
+  })
+  .refine((t) => t.max_guests >= t.min_guests, {
+    message: "max_guests must be >= min_guests",
+    path: ["max_guests"],
+  });
+
 export const createUnitSchema = z.object({
   code: z.string().trim().min(1).max(24),
   name: z.string().trim().min(2).max(120),
-  unit_type: z.string().trim().min(2).max(50).default("room"),
+  unit_type: z.string().trim().min(2).max(50).default("whole_property"),
   description: z.string().trim().max(2000).nullable().optional(),
-  max_guests: z.number().int().min(1).max(100),
+  max_guests: z.number().int().min(1).max(200),
   bedrooms: z.number().int().min(0).max(50).default(1),
   bathrooms: z.number().min(0).max(50).default(1),
   bed_config: z.string().trim().max(200).nullable().optional(),
@@ -39,6 +52,7 @@ export const createUnitSchema = z.object({
   cleaning_fee_centavos: nonNegInt.default(0),
   security_deposit_centavos: nonNegInt.default(0),
   extra_guest_fee_centavos: nonNegInt.default(0),
+  pricing_tiers: z.array(paxPricingTierSchema).default([]),
 });
 
 export const updateUnitSchema = createUnitSchema.partial().extend({

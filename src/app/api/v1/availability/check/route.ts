@@ -16,12 +16,16 @@ export async function GET(request: NextRequest) {
     const unit = db.units.find((u) => u.id === unitId);
     if (!unit) return apiError(404, "NOT_FOUND", "Rentable unit not found.");
     const conflicts = checkDemoConflicts(db, unitId, checkIn, checkOut, sp.get("exclude_booking_id") ?? undefined);
+    const guestCount = Number(sp.get("guest_count") ?? "10") || 10;
     const quote = computeBookingQuote({
       checkInDate: checkIn,
       checkOutDate: checkOut,
       baseNightlyRateCentavos: unit.base_nightly_rate_centavos,
       weekendNightlyRateCentavos: unit.weekend_nightly_rate_centavos,
       cleaningFeeCentavos: unit.cleaning_fee_centavos,
+      extraGuestFeePerNightCentavos: unit.extra_guest_fee_centavos,
+      guestCount,
+      pricingTiers: unit.pricing_tiers,
     });
     return ok({ available: conflicts.length === 0 && unit.is_active, unit_is_active: unit.is_active, conflicts, quote });
   }
@@ -81,12 +85,16 @@ export async function GET(request: NextRequest) {
     ...(blocksRes.data ?? []).map((blk) => ({ type: "calendar_block", ...blk })),
   ];
 
+  const guestCount = Number(sp.get("guest_count") ?? "10") || 10;
   const quote = computeBookingQuote({
     checkInDate: checkIn,
     checkOutDate: checkOut,
     baseNightlyRateCentavos: unit.base_nightly_rate_centavos,
     weekendNightlyRateCentavos: unit.weekend_nightly_rate_centavos,
     cleaningFeeCentavos: unit.cleaning_fee_centavos,
+    extraGuestFeePerNightCentavos: unit.extra_guest_fee_centavos,
+    guestCount,
+    pricingTiers: unit.pricing_tiers,
   });
 
   return ok({
