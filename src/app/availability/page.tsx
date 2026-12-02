@@ -1,7 +1,15 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { Building2, Check, Copy } from "lucide-react";
+import {
+  Camera,
+  Check,
+  Clock,
+  Copy,
+  Home,
+  Sparkles,
+  Users,
+} from "lucide-react";
 import { computeBookingQuote, formatPhp } from "@/lib/money";
 import type { PaxPricingTier } from "@/lib/types";
 
@@ -33,28 +41,35 @@ function getMonthMeta(ym: string) {
   const end = new Date(Date.UTC(y, m, 1)).toISOString().slice(0, 10);
   const daysInMonth = new Date(Date.UTC(y, m, 0)).getUTCDate();
   const firstWeekday = new Date(Date.UTC(y, m - 1, 1)).getUTCDay();
-  return { start, end, daysInMonth, firstWeekday };
+  const monthLabel = new Intl.DateTimeFormat("en-US", {
+    month: "long",
+    year: "numeric",
+    timeZone: "UTC",
+  }).format(new Date(Date.UTC(y, m - 1, 1)));
+  return { start, end, daysInMonth, firstWeekday, monthLabel, year: y, monthNum: m };
 }
 
 export default function PublicAvailabilityPage() {
   const now = new Date();
   const defaultYm = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
   const [month, setMonth] = useState(defaultYm);
-  const [businessName, setBusinessName] = useState("VILLA_POS");
+  const [businessName, setBusinessName] = useState("Gold & Green Villas");
   const [units, setUnits] = useState<PublicUnit[]>([]);
   const [unavailable, setUnavailable] = useState<UnavailableRange[]>([]);
   const [selectedUnitId, setSelectedUnitId] = useState("");
+  const [screenshotMode, setScreenshotMode] = useState(false);
   const [checkIn, setCheckIn] = useState("");
   const [checkOut, setCheckOut] = useState("");
-  const [pax, setPax] = useState("2");
-  const [copied, setCopied] = useState(false);
+  const [pax, setPax] = useState("10");
+  const [copiedInquiry, setCopiedInquiry] = useState(false);
+  const [copiedCaption, setCopiedCaption] = useState(false);
 
   const load = useCallback(async () => {
     const { start, end } = getMonthMeta(month);
     const res = await fetch(`/api/public/availability?start=${start}&end=${end}`);
     const json = await res.json();
     if (!res.ok) return;
-    setBusinessName(json.data.business_name ?? "VILLA_POS");
+    setBusinessName(json.data.business_name ?? "Gold & Green Villas");
     const list: PublicUnit[] = json.data.units ?? [];
     setUnits(list);
     setUnavailable(json.data.unavailable ?? []);
@@ -68,12 +83,54 @@ export default function PublicAvailabilityPage() {
   }, [load]);
 
   const selectedUnit = units.find((u) => u.id === selectedUnitId) ?? units[0];
-  const { daysInMonth, firstWeekday } = getMonthMeta(month);
+  const { daysInMonth, firstWeekday, monthLabel } = getMonthMeta(month);
 
   function isDateUnavailable(unitId: string, iso: string): boolean {
     return unavailable.some(
       (r) => r.unit_id === unitId && r.start_date <= iso && r.end_date > iso
     );
+  }
+
+  const isGoldVilla = selectedUnit?.unit_name.toLowerCase().includes("gold");
+  const bannerGradient = isGoldVilla
+    ? "from-amber-600 via-amber-500 to-yellow-600"
+    : "from-emerald-800 via-emerald-700 to-teal-700";
+  const accentPill = isGoldVilla
+    ? "bg-amber-950/30 text-amber-50 border-amber-200/30"
+    : "bg-emerald-950/30 text-emerald-50 border-emerald-200/30";
+
+  // Build list of open dates for 1-click FB post caption
+  const openDays: number[] = [];
+  if (selectedUnit) {
+    for (let day = 1; day <= daysInMonth; day++) {
+      const iso = `${month}-${String(day).padStart(2, "0")}`;
+      if (!isDateUnavailable(selectedUnit.id, iso)) openDays.push(day);
+    }
+  }
+
+  async function copyFbCaption() {
+    if (!selectedUnit) return;
+    const tiersText =
+      selectedUnit.pricing_tiers.length > 0
+        ? selectedUnit.pricing_tiers
+            .map(
+              (t) =>
+                `• ${t.label}: ${formatPhp(t.weekday_rate_centavos)}${
+                  t.weekend_rate_centavos
+                    ? ` (Wknd ${formatPhp(t.weekend_rate_centavos)})`
+                    : ""
+                }`
+            )
+            .join("\n")
+        : `• Overnight Rate: ${formatPhp(selectedUnit.base_nightly_rate_centavos)}`;
+
+    const caption = `${monthLabel.toUpperCase()} AVAILABILITY — ${selectedUnit.unit_name}\n(${selectedUnit.bedrooms} Rooms • Up to ${selectedUnit.max_guests} Pax • 22-Hour Stay: 2:00 PM Check-in / 11:00 AM Check-out)\n\nOPEN DATES: ${
+      openDays.length > 0 ? openDays.join(", ") : "Fully Booked"
+    }\n\nRATES:\n${tiersText}\n\nMessage us here on Facebook to reserve your date!`;
+
+    await navigator.clipboard.writeText(caption);
+    setCopiedCaption(true);
+    setTimeout(() => setCopiedCaption(false), 2000);
   }
 
   let estimateText = "";
@@ -91,7 +148,9 @@ export default function PublicAvailabilityPage() {
         pricingTiers: selectedUnit.pricing_tiers,
       });
       quoteTotal = formatPhp(q.totalAmountCentavos);
-      estimateText = `Hi! I'd like to inquire about ${selectedUnit.property_name} — ${selectedUnit.unit_name} for ${checkIn} to ${checkOut} (${q.nights} nights, 2:00 PM check-in / 11:00 AM check-out) for ${pax} pax${q.appliedTierLabel ? ` (${q.appliedTierLabel})` : ""}. Estimated total: ${quoteTotal}. Is it still available?`;
+      estimateText = `Hi! I'd like to inquire about ${selectedUnit.unit_name} for ${checkIn} to ${checkOut} (${q.nights} night(s), 2:00 PM check-in / 11:00 AM check-out) for ${pax} pax${
+        q.appliedTierLabel ? ` (${q.appliedTierLabel})` : ""
+      }. Estimated total: ${quoteTotal}. Is it still available?`;
     } catch {
       quoteTotal = null;
     }
@@ -100,124 +159,246 @@ export default function PublicAvailabilityPage() {
   async function copyInquiry() {
     if (!estimateText) return;
     await navigator.clipboard.writeText(estimateText);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 1800);
+    setCopiedInquiry(true);
+    setTimeout(() => setCopiedInquiry(false), 1800);
   }
 
+  const updatedLabel = new Intl.DateTimeFormat("en-PH", {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+  }).format(now);
+
   return (
-    <div className="min-h-screen bg-slate-50 px-4 py-8">
-      <div className="mx-auto max-w-3xl space-y-6">
-        <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-slate-200 bg-white p-6">
-          <div className="flex items-center gap-3">
-            <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-emerald-600 text-white">
-              <Building2 className="h-6 w-6" />
-            </div>
-            <div>
-              <h1 className="text-xl font-bold text-slate-900">{businessName}</h1>
-              <p className="text-xs text-slate-500">
-                22-Hour Stay (Check-in 2:00 PM • Check-out 11:00 AM) • Message us on Facebook to book
-              </p>
-            </div>
+    <div className="min-h-screen bg-slate-100 px-4 py-6">
+      <div className="mx-auto max-w-3xl space-y-5">
+        {/* Controls Toolbar (hidden in FB Screenshot Mode, except exit pill) */}
+        {screenshotMode ? (
+          <div className="flex justify-end">
+            <button
+              type="button"
+              onClick={() => setScreenshotMode(false)}
+              className="rounded-full bg-slate-900/80 px-4 py-1.5 text-xs font-semibold text-white shadow hover:bg-slate-900"
+            >
+              Exit Screenshot Mode
+            </button>
           </div>
-          <input
-            type="month"
-            value={month}
-            onChange={(e) => setMonth(e.target.value)}
-            className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
-          />
-        </div>
-
-        {/* Unit Selector */}
-        <div className="grid gap-3 sm:grid-cols-2">
-          {units.map((u) => {
-            const active = selectedUnit?.id === u.id;
-            return (
-              <button
-                key={u.id}
-                type="button"
-                onClick={() => setSelectedUnitId(u.id)}
-                className={`rounded-xl border p-4 text-left transition ${
-                  active
-                    ? "border-emerald-600 bg-emerald-50/50 ring-1 ring-emerald-600"
-                    : "border-slate-200 bg-white hover:bg-slate-50"
-                }`}
-              >
-                <div className="font-semibold text-slate-900">
-                  {u.unit_name}
-                </div>
-                <div className="mt-1 text-xs text-slate-500">
-                  {u.bedrooms} Rooms • {u.bathrooms} Baths • Up to {u.max_guests} pax
-                </div>
-                <div className="mt-2 text-xs font-semibold text-emerald-700">
-                  From {formatPhp(u.base_nightly_rate_centavos)}/night
-                </div>
-              </button>
-            );
-          })}
-        </div>
-
-        {/* Read-Only Calendar */}
-        {selectedUnit && (
-          <div className="rounded-2xl border border-slate-200 bg-white p-5">
-            <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-              <h2 className="text-base font-semibold text-slate-900">
-                {selectedUnit.unit_name}
-              </h2>
-              <div className="flex items-center gap-4 text-xs text-slate-600">
-                <span className="inline-flex items-center gap-1.5">
-                  <span className="h-3 w-3 rounded-sm bg-emerald-100 ring-1 ring-emerald-400" />
-                  Available
-                </span>
-                <span className="inline-flex items-center gap-1.5">
-                  <span className="h-3 w-3 rounded-sm bg-rose-100 ring-1 ring-rose-400" />
-                  Unavailable
-                </span>
-              </div>
-            </div>
-
-            <div className="mb-2 grid grid-cols-7 text-center text-xs font-semibold uppercase text-slate-400">
-              {["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map((d) => (
-                <div key={d} className="py-1">
-                  {d}
-                </div>
-              ))}
-            </div>
-
-            <div className="grid grid-cols-7 gap-1.5">
-              {Array.from({ length: firstWeekday }).map((_, i) => (
-                <div key={`e-${i}`} className="h-14 rounded-lg bg-slate-50" />
-              ))}
-              {Array.from({ length: daysInMonth }).map((_, idx) => {
-                const day = idx + 1;
-                const iso = `${month}-${String(day).padStart(2, "0")}`;
-                const busy = isDateUnavailable(selectedUnit.id, iso);
+        ) : (
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-xs">
+            <div className="flex flex-wrap items-center gap-2">
+              {units.map((u) => {
+                const active = selectedUnit?.id === u.id;
+                const gold = u.unit_name.toLowerCase().includes("gold");
                 return (
-                  <div
-                    key={iso}
-                    className={`flex h-14 flex-col items-center justify-center rounded-lg border text-xs ${
-                      busy
-                        ? "border-rose-200 bg-rose-50 text-rose-700"
-                        : "border-emerald-200 bg-emerald-50/70 text-emerald-800"
+                  <button
+                    key={u.id}
+                    type="button"
+                    onClick={() => setSelectedUnitId(u.id)}
+                    className={`rounded-xl px-3.5 py-2 text-xs font-bold transition ${
+                      active
+                        ? gold
+                          ? "bg-amber-500 text-white shadow-xs"
+                          : "bg-emerald-600 text-white shadow-xs"
+                        : "border border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100"
                     }`}
                   >
-                    <span className="font-bold">{day}</span>
-                    <span className="text-[10px]">{busy ? "Booked" : "Open"}</span>
-                  </div>
+                    {u.unit_name}
+                  </button>
                 );
               })}
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <input
+                type="month"
+                value={month}
+                onChange={(e) => setMonth(e.target.value)}
+                className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium"
+              />
+              <button
+                type="button"
+                onClick={copyFbCaption}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100"
+              >
+                {copiedCaption ? (
+                  <Check className="h-3.5 w-3.5 text-emerald-600" />
+                ) : (
+                  <Copy className="h-3.5 w-3.5" />
+                )}
+                {copiedCaption ? "Caption Copied!" : "Copy FB Caption"}
+              </button>
+              <button
+                type="button"
+                onClick={() => setScreenshotMode(true)}
+                className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-slate-800"
+              >
+                <Camera className="h-3.5 w-3.5" /> FB Screenshot Mode
+              </button>
             </div>
           </div>
         )}
 
-        {/* Guest Rate Estimator & Copy for FB */}
+        {/* ================================================================
+            FACEBOOK-READY AVAILABILITY POSTER CARD
+           ================================================================ */}
         {selectedUnit && (
+          <div className="overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-xl">
+            {/* Branded Luxury Header */}
+            <div className={`bg-gradient-to-r ${bannerGradient} px-6 py-6 text-white`}>
+              <div className="flex flex-wrap items-start justify-between gap-4">
+                <div>
+                  <div className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-widest text-white/85">
+                    <Sparkles className="h-3.5 w-3.5" /> {businessName} • Live Availability
+                  </div>
+                  <h1 className="mt-1 text-3xl font-extrabold tracking-tight">
+                    {selectedUnit.unit_name}
+                  </h1>
+                  <div className="mt-2.5 flex flex-wrap gap-2 text-xs font-semibold">
+                    <span className={`inline-flex items-center gap-1 rounded-full border px-3 py-1 ${accentPill}`}>
+                      <Home className="h-3.5 w-3.5" /> {selectedUnit.bedrooms} Rooms • {selectedUnit.bathrooms} Baths
+                    </span>
+                    <span className={`inline-flex items-center gap-1 rounded-full border px-3 py-1 ${accentPill}`}>
+                      <Users className="h-3.5 w-3.5" /> Up to {selectedUnit.max_guests} Pax
+                    </span>
+                    <span className={`inline-flex items-center gap-1 rounded-full border px-3 py-1 ${accentPill}`}>
+                      <Clock className="h-3.5 w-3.5" /> 22h Stay • 2:00 PM In / 11:00 AM Out
+                    </span>
+                  </div>
+                </div>
+
+                <div className="rounded-2xl bg-white/15 px-4 py-2.5 text-right backdrop-blur-xs">
+                  <div className="text-[10px] font-bold uppercase tracking-widest text-white/80">
+                    Calendar
+                  </div>
+                  <div className="text-xl font-extrabold">{monthLabel}</div>
+                </div>
+              </div>
+            </div>
+
+            {/* Calendar Body */}
+            <div className="p-5 sm:p-6">
+              {/* High-contrast Legend */}
+              <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-4 text-xs font-semibold text-slate-600">
+                  <span className="inline-flex items-center gap-1.5">
+                    <span className="h-3.5 w-3.5 rounded-md border-2 border-emerald-400 bg-emerald-50" />
+                    Available
+                  </span>
+                  <span className="inline-flex items-center gap-1.5">
+                    <span className="h-3.5 w-3.5 rounded-md bg-rose-500" />
+                    Booked
+                  </span>
+                </div>
+                <div className="text-xs font-semibold text-emerald-700">
+                  {openDays.length} open date{openDays.length === 1 ? "" : "s"} left in {monthLabel}
+                </div>
+              </div>
+
+              {/* Weekday Headers */}
+              <div className="mb-2 grid grid-cols-7 text-center text-xs font-bold uppercase tracking-wider text-slate-400">
+                {["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map((d, i) => (
+                  <div
+                    key={d}
+                    className={`py-1 ${i === 5 || i === 6 ? "text-amber-600" : ""}`}
+                  >
+                    {d}
+                  </div>
+                ))}
+              </div>
+
+              {/* Days Grid */}
+              <div className="grid grid-cols-7 gap-2">
+                {Array.from({ length: firstWeekday }).map((_, i) => (
+                  <div key={`e-${i}`} className="h-16 rounded-xl bg-slate-50/70" />
+                ))}
+                {Array.from({ length: daysInMonth }).map((_, idx) => {
+                  const day = idx + 1;
+                  const iso = `${month}-${String(day).padStart(2, "0")}`;
+                  const busy = isDateUnavailable(selectedUnit.id, iso);
+                  const dow = (firstWeekday + idx) % 7;
+                  const isWeekend = dow === 5 || dow === 6;
+
+                  return (
+                    <div
+                      key={iso}
+                      className={`flex h-16 flex-col items-center justify-center rounded-xl border-2 transition ${
+                        busy
+                          ? "border-rose-500 bg-rose-500 text-white shadow-xs"
+                          : isWeekend
+                            ? "border-emerald-300 bg-emerald-50/90 text-emerald-950"
+                            : "border-emerald-200 bg-white text-slate-900"
+                      }`}
+                    >
+                      <span
+                        className={`text-base font-extrabold leading-none ${
+                          busy ? "line-through decoration-white/70" : ""
+                        }`}
+                      >
+                        {day}
+                      </span>
+                      <span
+                        className={`mt-1 rounded-full px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide ${
+                          busy
+                            ? "bg-rose-700/60 text-white"
+                            : isWeekend
+                              ? "bg-emerald-200/80 text-emerald-900"
+                              : "bg-emerald-100 text-emerald-800"
+                        }`}
+                      >
+                        {busy ? "Booked" : "Open"}
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+
+              {/* Pax Rate Bar inside the Poster */}
+              {selectedUnit.pricing_tiers.length > 0 && (
+                <div className="mt-5 rounded-2xl border border-slate-200 bg-slate-50 p-4">
+                  <div className="mb-2 text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                    Overnight 22-Hour Rates (PHP)
+                  </div>
+                  <div className="grid gap-2 sm:grid-cols-3">
+                    {selectedUnit.pricing_tiers.map((t, i) => (
+                      <div
+                        key={i}
+                        className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-center"
+                      >
+                        <div className="text-xs font-bold text-slate-700">{t.label}</div>
+                        <div className="mt-0.5 text-sm font-extrabold text-emerald-700">
+                          {formatPhp(t.weekday_rate_centavos)}
+                        </div>
+                        {t.weekend_rate_centavos != null && (
+                          <div className="text-[10px] font-medium text-amber-700">
+                            Fri–Sat: {formatPhp(t.weekend_rate_centavos)}
+                          </div>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* Branded Poster Footer */}
+            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 bg-slate-900 px-6 py-3.5 text-xs text-white">
+              <span className="font-semibold">
+                Message us on Facebook to reserve your date!
+              </span>
+              <span className="text-slate-400">Updated: {updatedLabel}</span>
+            </div>
+          </div>
+        )}
+
+        {/* Guest Rate Estimator (hidden in FB Screenshot Mode) */}
+        {selectedUnit && !screenshotMode && (
           <div className="rounded-2xl border border-slate-200 bg-white p-5 space-y-4">
             <h3 className="text-sm font-semibold text-slate-900">
-              Estimate Your Stay & Message Us on Facebook
+              Estimate Your Stay &amp; Message Us on Facebook
             </h3>
             <div className="grid gap-3 sm:grid-cols-3">
               <div>
-                <label className="mb-1 block text-xs text-slate-500">Check-in</label>
+                <label className="mb-1 block text-xs text-slate-500">Check-in (2:00 PM)</label>
                 <input
                   type="date"
                   value={checkIn}
@@ -234,7 +415,7 @@ export default function PublicAvailabilityPage() {
                 />
               </div>
               <div>
-                <label className="mb-1 block text-xs text-slate-500">Check-out</label>
+                <label className="mb-1 block text-xs text-slate-500">Check-out (11:00 AM)</label>
                 <input
                   type="date"
                   value={checkOut}
@@ -243,7 +424,9 @@ export default function PublicAvailabilityPage() {
                 />
               </div>
               <div>
-                <label className="mb-1 block text-xs text-slate-500">Guests (Max {selectedUnit.max_guests})</label>
+                <label className="mb-1 block text-xs text-slate-500">
+                  Guests (Max {selectedUnit.max_guests})
+                </label>
                 <input
                   type="number"
                   min={1}
@@ -266,8 +449,8 @@ export default function PublicAvailabilityPage() {
                   onClick={copyInquiry}
                   className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-700"
                 >
-                  {copied ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
-                  {copied ? "Copied for Facebook!" : "Copy Inquiry for FB Messenger"}
+                  {copiedInquiry ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
+                  {copiedInquiry ? "Copied for Facebook!" : "Copy Inquiry for FB Messenger"}
                 </button>
               </div>
             )}
