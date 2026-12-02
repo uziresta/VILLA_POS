@@ -101,11 +101,11 @@ export default function PublicAvailabilityPage() {
 
   const isGoldVilla = selectedUnit?.unit_name.toLowerCase().includes("gold");
   const bannerGradient = isGoldVilla
-    ? "from-amber-600 via-amber-500 to-yellow-600"
-    : "from-emerald-800 via-emerald-700 to-teal-700";
+    ? "from-[#1C1917] via-[#78350F] to-[#A16207]"
+    : "from-[#1C1917] via-[#134E4A] to-[#0F766E]";
   const accentPill = isGoldVilla
-    ? "bg-amber-950/30 text-amber-50 border-amber-200/30"
-    : "bg-emerald-950/30 text-emerald-50 border-emerald-200/30";
+    ? "bg-amber-400/15 text-amber-100 border-amber-300/35"
+    : "bg-teal-400/15 text-teal-100 border-teal-300/35";
 
   // Build list of open dates for 1-click FB post caption
   const openDays: number[] = [];
@@ -178,7 +178,7 @@ export default function PublicAvailabilityPage() {
   }).format(now);
 
   return (
-    <div className="min-h-screen bg-slate-100 px-4 py-6">
+    <div className="min-h-screen bg-[#FAFAF9] px-4 py-6">
       <div className="mx-auto max-w-3xl space-y-5">
         {/* Controls Toolbar (hidden in FB Screenshot Mode, except exit pill) */}
         {screenshotMode ? (
@@ -265,13 +265,13 @@ export default function PublicAvailabilityPage() {
         {selectedUnit && (
           <div className="overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-xl">
             {/* Branded Luxury Header */}
-            <div className={`bg-gradient-to-r ${bannerGradient} px-6 py-6 text-white`}>
+            <div className={`bg-gradient-to-br ${bannerGradient} px-6 py-7 text-white`}>
               <div className="flex flex-wrap items-start justify-between gap-4">
                 <div>
-                  <div className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-widest text-white/85">
+                  <div className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-[0.2em] text-amber-200/90">
                     <Sparkles className="h-3.5 w-3.5" /> {businessName} • Live Availability
                   </div>
-                  <h1 className="mt-1 text-3xl font-extrabold tracking-tight">
+                  <h1 className="font-display mt-1.5 text-3xl font-bold tracking-tight sm:text-4xl">
                     {selectedUnit.unit_name}
                   </h1>
                   <div className="mt-2.5 flex flex-wrap gap-2 text-xs font-semibold">
@@ -287,11 +287,11 @@ export default function PublicAvailabilityPage() {
                   </div>
                 </div>
 
-                <div className="rounded-2xl bg-white/15 px-4 py-2.5 text-right backdrop-blur-xs">
-                  <div className="text-[10px] font-bold uppercase tracking-widest text-white/80">
+                <div className="rounded-2xl border border-white/20 bg-white/10 px-5 py-3 text-right backdrop-blur-xs">
+                  <div className="text-[10px] font-bold uppercase tracking-[0.2em] text-amber-200/90">
                     Calendar
                   </div>
-                  <div className="text-xl font-extrabold">{monthLabel}</div>
+                  <div className="font-display text-2xl font-bold">{monthLabel}</div>
                 </div>
               </div>
             </div>
@@ -402,11 +402,11 @@ export default function PublicAvailabilityPage() {
             </div>
 
             {/* Branded Poster Footer */}
-            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 bg-slate-900 px-6 py-3.5 text-xs text-white">
-              <span className="font-semibold">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-stone-800 bg-[#1C1917] px-6 py-4 text-xs text-stone-100">
+              <span className="font-semibold tracking-wide text-amber-200">
                 Message us on Facebook to reserve your date!
               </span>
-              <span className="text-slate-400">Updated: {updatedLabel}</span>
+              <span className="text-stone-400">Updated: {updatedLabel}</span>
             </div>
           </div>
         )}

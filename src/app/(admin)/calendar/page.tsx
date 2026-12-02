@@ -247,17 +247,17 @@ export default function CalendarPage() {
 
   return (
     <div className="space-y-6">
-      {/* Rich Command Header */}
-      <div className="rounded-2xl border border-slate-200 bg-gradient-to-r from-slate-900 via-slate-800 to-emerald-950 p-5 text-white shadow-sm">
+      {/* Tropical Luxury Obsidian & Gold Command Header */}
+      <div className="rounded-2xl border border-stone-800 bg-gradient-to-r from-[#1C1917] via-[#292524] to-[#134E4A] p-6 text-white shadow-md">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
-            <div className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-widest text-emerald-300">
-              <CalendarIcon className="h-3.5 w-3.5" /> Live Villa Schedule
+            <div className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-widest text-amber-300">
+              <CalendarIcon className="h-3.5 w-3.5" /> Gold &amp; Green Villas • Live Schedule
             </div>
-            <h1 className="mt-1 text-2xl font-extrabold tracking-tight">
+            <h1 className="font-display mt-1 text-3xl font-bold tracking-tight text-white">
               {monthLabel}
             </h1>
-            <p className="mt-0.5 text-xs text-slate-300">
+            <p className="mt-1 text-xs text-stone-300">
               22-Hour Stay • Check-in 2:00 PM / Check-out 11:00 AM • Click any day to book or add notes
             </p>
           </div>
@@ -458,17 +458,17 @@ export default function CalendarPage() {
         </div>
 
         {/* Polished Day Inspector Panel */}
-        <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs lg:col-span-4 flex flex-col">
-          <div className="bg-slate-900 px-5 py-4 text-white">
+        <div className="flex flex-col overflow-hidden rounded-2xl border border-stone-200 bg-white shadow-xs lg:col-span-4">
+          <div className="bg-[#1C1917] px-5 py-4 text-white">
             <div className="flex items-center justify-between">
-              <span className="text-[11px] font-semibold uppercase tracking-widest text-slate-400">
+              <span className="text-[11px] font-semibold uppercase tracking-widest text-amber-300/90">
                 Selected Date
               </span>
-              <span className="rounded-full bg-emerald-500/20 px-2.5 py-0.5 text-xs font-bold text-emerald-300">
+              <span className="rounded-full bg-teal-500/20 px-2.5 py-0.5 text-xs font-bold text-teal-200">
                 {selectedDayInfo.availableCount}/{selectedDayInfo.total} Open
               </span>
             </div>
-            <div className="mt-1 text-base font-bold">{formatLongDate(selectedDate)}</div>
+            <div className="font-display mt-1 text-lg font-bold">{formatLongDate(selectedDate)}</div>
           </div>
 
           <div className="flex-1 space-y-3 p-4">

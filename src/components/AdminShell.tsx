@@ -98,8 +98,8 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
               onClick={() => setMobileMenuOpen(false)}
               className={`flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition ${
                 active
-                  ? "bg-emerald-50 text-emerald-700"
-                  : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+                  ? "bg-amber-50/90 text-[#1C1917] ring-1 ring-amber-300/60"
+                  : "text-stone-600 hover:bg-stone-100 hover:text-[#1C1917]"
               }`}
             >
               <Icon className="h-4 w-4" />
@@ -149,18 +149,18 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
   }
 
   return (
-    <div className="flex min-h-screen bg-slate-50">
+    <div className="flex min-h-screen bg-[#FAFAF9]">
       {/* Desktop Sidebar */}
-      <aside className="hidden w-64 flex-col border-r border-slate-200 bg-white md:flex">
-        <div className="flex h-16 items-center gap-3 border-b border-slate-200 px-5">
-          <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-emerald-600 text-white">
+      <aside className="hidden w-64 flex-col border-r border-stone-200 bg-white md:flex">
+        <div className="flex h-16 items-center gap-3 border-b border-stone-200 px-5">
+          <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#1C1917] text-amber-400 ring-1 ring-amber-500/40">
             <Building2 className="h-5 w-5" />
           </div>
           <div>
-            <div className="text-sm font-bold tracking-tight text-slate-900">
+            <div className="font-display text-base font-bold tracking-tight text-[#1C1917]">
               Gold &amp; Green Villas
             </div>
-            <div className="text-[11px] text-slate-500">22h Stay • 2PM–11AM</div>
+            <div className="text-[11px] font-medium text-stone-500">22h Stay • 2PM–11AM</div>
           </div>
         </div>
 
@@ -265,13 +265,13 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
             <Link
               href="/availability"
               target="_blank"
-              className="rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1.5 text-xs font-medium text-emerald-700 hover:bg-emerald-100"
+              className="rounded-lg border border-amber-300/80 bg-amber-50 px-2.5 py-1.5 text-xs font-semibold text-amber-900 hover:bg-amber-100"
             >
-              Public ↗
+              FB Poster ↗
             </Link>
             <Link
               href="/bookings?new=1"
-              className="rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700"
+              className="rounded-lg bg-[#0F766E] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#115E59]"
             >
               + Book
             </Link>
