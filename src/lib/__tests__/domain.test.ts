@@ -1,0 +1,110 @@
+import { describe, expect, it } from "vitest";
+import {
+  computeBookingQuote,
+  derivePaymentStatus,
+  formatPhp,
+  pesosToCentavos,
+} from "../money";
+import {
+  canTransitionBookingStatus,
+  halfOpenRangesOverlap,
+  isLockingBookingStatus,
+} from "../booking-rules";
+import { hasPermission } from "../rbac";
+
+describe("Money & PHP Centavo Pricing", () => {
+  it("formats and parses centavos without floating point drift", () => {
+    expect(formatPhp(150000)).toBe("₱1,500.00");
+    expect(formatPhp(-25050)).toBe("-₱250.50");
+    expect(pesosToCentavos("1500.50")).toBe(150050);
+    expect(pesosToCentavos("1,200")).toBe(120000);
+  });
+
+  it("computes weekday vs weekend rates and cleaning fee accurately", () => {
+    // 2026-12-03 (Thu) to 2026-12-06 (Sun) = Thu (weekday), Fri (weekend), Sat (weekend)
+    const quote = computeBookingQuote({
+      checkInDate: "2026-12-03",
+      checkOutDate: "2026-12-06",
+      baseNightlyRateCentavos: 500000,
+      weekendNightlyRateCentavos: 650000,
+      cleaningFeeCentavos: 80000,
+      discountCentavos: 30000,
+    });
+    expect(quote.nights).toBe(3);
+    expect(quote.nightsSubtotalCentavos).toBe(500000 + 650000 + 650000);
+    expect(quote.totalAmountCentavos).toBe(1800000 + 80000 - 30000);
+  });
+
+  it("derives payment statuses strictly from verified ledger rows", () => {
+    const unpaid = derivePaymentStatus({
+      totalAmountCentavos: 1000000,
+      depositRequiredCentavos: 300000,
+      paymentDeadline: null,
+      bookingStatus: "confirmed",
+      transactions: [
+        { entry_type: "payment", amount_centavos: 500000, verification_status: "pending_verification" },
+      ],
+    });
+    expect(unpaid.paymentStatus).toBe("unpaid");
+
+    const depositPaid = derivePaymentStatus({
+      totalAmountCentavos: 1000000,
+      depositRequiredCentavos: 300000,
+      paymentDeadline: null,
+      bookingStatus: "confirmed",
+      transactions: [
+        { entry_type: "payment", amount_centavos: 300000, verification_status: "verified" },
+      ],
+    });
+    expect(depositPaid.paymentStatus).toBe("deposit_paid");
+    expect(depositPaid.balanceDueCentavos).toBe(700000);
+
+    const refunded = derivePaymentStatus({
+      totalAmountCentavos: 1000000,
+      depositRequiredCentavos: 300000,
+      paymentDeadline: null,
+      bookingStatus: "cancelled",
+      transactions: [
+        { entry_type: "payment", amount_centavos: 300000, verification_status: "verified" },
+        { entry_type: "refund", amount_centavos: 300000, verification_status: "verified" },
+      ],
+    });
+    expect(refunded.paymentStatus).toBe("refunded");
+    expect(refunded.netPaidCentavos).toBe(0);
+  });
+});
+
+describe("Booking Invariants & Half-Open Dates", () => {
+  it("allows same-day turnover (check-out == next check-in)", () => {
+    expect(
+      halfOpenRangesOverlap("2026-12-01", "2026-12-03", "2026-12-03", "2026-12-05")
+    ).toBe(false);
+    expect(
+      halfOpenRangesOverlap("2026-12-01", "2026-12-04", "2026-12-03", "2026-12-05")
+    ).toBe(true);
+  });
+
+  it("enforces pending/confirmed/checked_in locking and valid transitions", () => {
+    expect(isLockingBookingStatus("pending")).toBe(true);
+    expect(isLockingBookingStatus("confirmed")).toBe(true);
+    expect(isLockingBookingStatus("checked_in")).toBe(true);
+    expect(isLockingBookingStatus("inquiry")).toBe(false);
+    expect(isLockingBookingStatus("cancelled")).toBe(false);
+
+    expect(canTransitionBookingStatus("pending", "confirmed")).toBe(true);
+    expect(canTransitionBookingStatus("confirmed", "checked_in")).toBe(true);
+    expect(canTransitionBookingStatus("cancelled", "confirmed")).toBe(false);
+    expect(canTransitionBookingStatus("checked_out", "checked_in")).toBe(false);
+  });
+});
+
+describe("RBAC Matrix", () => {
+  it("enforces role boundaries", () => {
+    expect(hasPermission("owner", "staff:manage")).toBe(true);
+    expect(hasPermission("booking_staff", "bookings:write")).toBe(true);
+    expect(hasPermission("booking_staff", "payments:verify")).toBe(false);
+    expect(hasPermission("finance_staff", "payments:verify")).toBe(true);
+    expect(hasPermission("finance_staff", "bookings:write")).toBe(false);
+    expect(hasPermission("cleaner", "payments:read")).toBe(false);
+  });
+});

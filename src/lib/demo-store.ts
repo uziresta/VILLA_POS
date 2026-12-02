@@ -1,0 +1,660 @@
+import fs from "fs";
+import path from "path";
+import crypto from "crypto";
+import { computeBookingQuote, derivePaymentStatus } from "./money";
+import { canTransitionBookingStatus, halfOpenRangesOverlap, isLockingBookingStatus } from "./booking-rules";
+import type {
+  Booking,
+  BookingSource,
+  BookingStatus,
+  CalendarBlock,
+  CalendarBlockReason,
+  Guest,
+  PaymentEntryType,
+  PaymentTransaction,
+  PaymentVerificationStatus,
+  Property,
+  RentableUnit,
+  StaffProfile,
+} from "./types";
+
+export function isDemoMode(): boolean {
+  return process.env.DEMO_MODE === "true" && process.env.NODE_ENV !== "production";
+}
+
+interface DemoDb {
+  staff: StaffProfile;
+  properties: Property[];
+  units: RentableUnit[];
+  guests: Guest[];
+  bookings: Booking[];
+  blocks: CalendarBlock[];
+  payments: PaymentTransaction[];
+  auditLogs: Array<{
+    id: string;
+    actor_id: string | null;
+    action: string;
+    entity_type: string;
+    entity_id: string;
+    created_at: string;
+  }>;
+  bookingSeq: number;
+}
+
+const DEMO_FILE = path.join(process.cwd(), ".demo-data.json");
+
+function isoOffset(daysOffset: number): string {
+  const d = new Date();
+  d.setUTCDate(d.getUTCDate() + daysOffset);
+  return d.toISOString().slice(0, 10);
+}
+
+function createInitialDemoDb(): DemoDb {
+  const now = new Date().toISOString();
+  const ownerId = "00000000-0000-4000-8000-000000000001";
+  const prop1Id = "11111111-1111-4111-8111-111111111101";
+  const prop2Id = "11111111-1111-4111-8111-111111111102";
+  const unit1Id = "22222222-2222-4222-8222-222222222201";
+  const unit2Id = "22222222-2222-4222-8222-222222222202";
+  const unit3Id = "22222222-2222-4222-8222-222222222203";
+  const unit4Id = "22222222-2222-4222-8222-222222222204";
+  const guest1Id = "33333333-3333-4333-8333-333333333301";
+  const guest2Id = "33333333-3333-4333-8333-333333333302";
+  const booking1Id = "44444444-4444-4444-8444-444444444401";
+  const booking2Id = "44444444-4444-4444-8444-444444444402";
+
+  return {
+    staff: {
+      id: ownerId,
+      full_name: "Demo Owner",
+      email: "demo-owner@villa-pos.local",
+      phone: "+639170000000",
+      role: "owner",
+      is_active: true,
+      last_login_at: now,
+      created_at: now,
+      updated_at: now,
+    },
+    properties: [
+      {
+        id: prop1Id,
+        code: "VLA-TAG",
+        name: "Villa Solis Tagaytay",
+        property_type: "villa",
+        address: "Tagaytay-Nasugbu Hwy, Tagaytay, Cavite",
+        latitude: null,
+        longitude: null,
+        description: "Private highland villa compound with main villa and garden casitas.",
+        amenities: ["Private Pool", "Wi-Fi", "Parking", "BBQ Grill", "Kitchen"],
+        house_rules: "No smoking indoors. Quiet hours after 10:00 PM.",
+        timezone: "Asia/Manila",
+        default_check_in_time: "14:00",
+        default_check_out_time: "12:00",
+        is_active: true,
+        archived_at: null,
+        created_at: now,
+        updated_at: now,
+      },
+      {
+        id: prop2Id,
+        code: "VLA-LU",
+        name: "Casa Amihan La Union",
+        property_type: "resort",
+        address: "Urbiztondo, San Juan, La Union",
+        latitude: null,
+        longitude: null,
+        description: "Beachfront boutique property with loft rooms and surf-view suites.",
+        amenities: ["Beach Access", "Wi-Fi", "Air Conditioning"],
+        house_rules: "Rinse sand before entering rooms.",
+        timezone: "Asia/Manila",
+        default_check_in_time: "15:00",
+        default_check_out_time: "11:00",
+        is_active: true,
+        archived_at: null,
+        created_at: now,
+        updated_at: now,
+      },
+    ],
+    units: [
+      {
+        id: unit1Id,
+        property_id: prop1Id,
+        code: "MAIN",
+        name: "Main Villa (Whole House)",
+        unit_type: "whole_property",
+        description: null,
+        max_guests: 12,
+        bedrooms: 4,
+        bathrooms: 3.5,
+        bed_config: "3 Queen, 2 Bunk Beds",
+        amenities: [],
+        base_nightly_rate_centavos: 1500000,
+        weekend_nightly_rate_centavos: 1850000,
+        holiday_nightly_rate_centavos: null,
+        cleaning_fee_centavos: 200000,
+        security_deposit_centavos: 500000,
+        extra_guest_fee_centavos: 0,
+        is_active: true,
+        archived_at: null,
+        created_at: now,
+        updated_at: now,
+      },
+      {
+        id: unit2Id,
+        property_id: prop1Id,
+        code: "CAS-1",
+        name: "Garden Casita 1",
+        unit_type: "room",
+        description: null,
+        max_guests: 4,
+        bedrooms: 1,
+        bathrooms: 1,
+        bed_config: "1 Queen, 1 Sofa Bed",
+        amenities: [],
+        base_nightly_rate_centavos: 550000,
+        weekend_nightly_rate_centavos: 680000,
+        holiday_nightly_rate_centavos: null,
+        cleaning_fee_centavos: 80000,
+        security_deposit_centavos: 200000,
+        extra_guest_fee_centavos: 0,
+        is_active: true,
+        archived_at: null,
+        created_at: now,
+        updated_at: now,
+      },
+      {
+        id: unit3Id,
+        property_id: prop2Id,
+        code: "LOFT-A",
+        name: "Surf Loft A",
+        unit_type: "suite",
+        description: null,
+        max_guests: 4,
+        bedrooms: 1,
+        bathrooms: 1,
+        bed_config: "2 Double Beds",
+        amenities: [],
+        base_nightly_rate_centavos: 650000,
+        weekend_nightly_rate_centavos: 780000,
+        holiday_nightly_rate_centavos: null,
+        cleaning_fee_centavos: 75000,
+        security_deposit_centavos: 200000,
+        extra_guest_fee_centavos: 0,
+        is_active: true,
+        archived_at: null,
+        created_at: now,
+        updated_at: now,
+      },
+      {
+        id: unit4Id,
+        property_id: prop2Id,
+        code: "LOFT-B",
+        name: "Surf Loft B",
+        unit_type: "suite",
+        description: null,
+        max_guests: 2,
+        bedrooms: 1,
+        bathrooms: 1,
+        bed_config: "1 Queen Bed",
+        amenities: [],
+        base_nightly_rate_centavos: 480000,
+        weekend_nightly_rate_centavos: 580000,
+        holiday_nightly_rate_centavos: null,
+        cleaning_fee_centavos: 60000,
+        security_deposit_centavos: 150000,
+        extra_guest_fee_centavos: 0,
+        is_active: true,
+        archived_at: null,
+        created_at: now,
+        updated_at: now,
+      },
+    ],
+    guests: [
+      {
+        id: guest1Id,
+        full_name: "Alex Sample Guest",
+        email: "alex.sample@example.test",
+        phone: "+639170000001",
+        emergency_contact_name: null,
+        emergency_contact_phone: null,
+        preferences: "Prefers early check-in when available",
+        internal_notes: "Synthetic fixture guest",
+        is_flagged: false,
+        flag_reason: null,
+        created_at: now,
+        updated_at: now,
+      },
+      {
+        id: guest2Id,
+        full_name: "Jamie Demo Traveler",
+        email: "jamie.demo@example.test",
+        phone: "+639170000002",
+        emergency_contact_name: null,
+        emergency_contact_phone: null,
+        preferences: "Requests extra towels",
+        internal_notes: "Synthetic fixture guest",
+        is_flagged: false,
+        flag_reason: null,
+        created_at: now,
+        updated_at: now,
+      },
+    ],
+    bookings: [
+      {
+        id: booking1Id,
+        booking_ref: "VPOS-202612-0001",
+        property_id: prop1Id,
+        rentable_unit_id: unit1Id,
+        guest_id: guest1Id,
+        status: "confirmed",
+        source: "direct",
+        check_in_date: isoOffset(0),
+        check_out_date: isoOffset(2),
+        nights: 2,
+        guest_count: 8,
+        currency_code: "PHP",
+        nightly_rate_snapshot_centavos: 1500000,
+        nights_subtotal_centavos: 3000000,
+        cleaning_fee_centavos: 200000,
+        extra_guest_fee_centavos: 0,
+        discount_centavos: 0,
+        tax_centavos: 0,
+        total_amount_centavos: 3200000,
+        deposit_required_centavos: 1000000,
+        payment_deadline: null,
+        payment_status: "deposit_paid",
+        hold_expires_at: null,
+        cancelled_at: null,
+        cancellation_reason: null,
+        special_requests: "Pool heated if possible",
+        internal_notes: "Sample confirmed check-in today",
+        created_at: now,
+        updated_at: now,
+      },
+      {
+        id: booking2Id,
+        booking_ref: "VPOS-202612-0002",
+        property_id: prop2Id,
+        rentable_unit_id: unit3Id,
+        guest_id: guest2Id,
+        status: "pending",
+        source: "airbnb",
+        check_in_date: isoOffset(3),
+        check_out_date: isoOffset(5),
+        nights: 2,
+        guest_count: 3,
+        currency_code: "PHP",
+        nightly_rate_snapshot_centavos: 650000,
+        nights_subtotal_centavos: 1300000,
+        cleaning_fee_centavos: 75000,
+        extra_guest_fee_centavos: 0,
+        discount_centavos: 0,
+        tax_centavos: 0,
+        total_amount_centavos: 1375000,
+        deposit_required_centavos: 500000,
+        payment_deadline: null,
+        payment_status: "unpaid",
+        hold_expires_at: new Date(Date.now() + 24 * 3600_000).toISOString(),
+        cancelled_at: null,
+        cancellation_reason: null,
+        special_requests: null,
+        internal_notes: "Awaiting GCash deposit proof",
+        created_at: now,
+        updated_at: now,
+      },
+    ],
+    blocks: [
+      {
+        id: "55555555-5555-4555-8555-555555555501",
+        property_id: prop1Id,
+        rentable_unit_id: unit2Id,
+        start_date: isoOffset(5),
+        end_date: isoOffset(7),
+        reason: "maintenance",
+        notes: "Aircon servicing",
+        created_at: now,
+      },
+    ],
+    payments: [
+      {
+        id: "66666666-6666-4666-8666-666666666601",
+        booking_id: booking1Id,
+        entry_type: "payment",
+        amount_centavos: 1000000,
+        currency_code: "PHP",
+        payment_method: "gcash",
+        reference_number: "GC-DEMO-001",
+        paid_at: now,
+        proof_storage_path: null,
+        verification_status: "verified",
+        verified_by: ownerId,
+        verified_at: now,
+        notes: "Initial reservation deposit",
+        recorded_by: ownerId,
+        created_at: now,
+      },
+    ],
+    auditLogs: [
+      {
+        id: "77777777-7777-4777-8777-777777777701",
+        actor_id: ownerId,
+        action: "demo.initialized",
+        entity_type: "system",
+        entity_id: ownerId,
+        created_at: now,
+      },
+    ],
+    bookingSeq: 3,
+  };
+}
+
+export function readDemoDb(): DemoDb {
+  if (!fs.existsSync(DEMO_FILE)) {
+    const initial = createInitialDemoDb();
+    fs.writeFileSync(DEMO_FILE, JSON.stringify(initial, null, 2), "utf-8");
+    return initial;
+  }
+  return JSON.parse(fs.readFileSync(DEMO_FILE, "utf-8")) as DemoDb;
+}
+
+export function writeDemoDb(db: DemoDb) {
+  fs.writeFileSync(DEMO_FILE, JSON.stringify(db, null, 2), "utf-8");
+}
+
+export function enrichBooking(db: DemoDb, b: Booking): Booking {
+  const prop = db.properties.find((p) => p.id === b.property_id);
+  const unit = db.units.find((u) => u.id === b.rentable_unit_id);
+  const guest = db.guests.find((g) => g.id === b.guest_id);
+  return {
+    ...b,
+    property: prop ? { id: prop.id, code: prop.code, name: prop.name } : undefined,
+    rentable_unit: unit ? { id: unit.id, code: unit.code, name: unit.name } : undefined,
+    guest: guest
+      ? { id: guest.id, full_name: guest.full_name, email: guest.email, phone: guest.phone }
+      : undefined,
+  };
+}
+
+export function checkDemoConflicts(
+  db: DemoDb,
+  unitId: string,
+  startDate: string,
+  endDate: string,
+  excludeBookingId?: string
+) {
+  const bookingConflicts = db.bookings
+    .filter(
+      (b) =>
+        b.rentable_unit_id === unitId &&
+        b.id !== excludeBookingId &&
+        isLockingBookingStatus(b.status) &&
+        halfOpenRangesOverlap(b.check_in_date, b.check_out_date, startDate, endDate)
+    )
+    .map((b) => ({
+      type: "booking",
+      id: b.id,
+      booking_ref: b.booking_ref,
+      status: b.status,
+      check_in_date: b.check_in_date,
+      check_out_date: b.check_out_date,
+    }));
+
+  const blockConflicts = db.blocks
+    .filter(
+      (blk) =>
+        blk.rentable_unit_id === unitId &&
+        halfOpenRangesOverlap(blk.start_date, blk.end_date, startDate, endDate)
+    )
+    .map((blk) => ({
+      type: "calendar_block",
+      id: blk.id,
+      reason: blk.reason,
+      start_date: blk.start_date,
+      end_date: blk.end_date,
+    }));
+
+  return [...bookingConflicts, ...blockConflicts];
+}
+
+export function demoCreateBooking(
+  db: DemoDb,
+  input: {
+    rentable_unit_id: string;
+    guest_id: string;
+    status: BookingStatus;
+    source: BookingSource;
+    check_in_date: string;
+    check_out_date: string;
+    guest_count: number;
+    discount_centavos: number;
+    tax_centavos: number;
+    deposit_required_centavos: number;
+    payment_deadline?: string | null;
+    hold_hours?: number;
+    special_requests?: string | null;
+    internal_notes?: string | null;
+  }
+): { booking?: Booking; error?: { status: number; code: string; message: string } } {
+  const unit = db.units.find((u) => u.id === input.rentable_unit_id && u.is_active);
+  if (!unit) return { error: { status: 404, code: "NOT_FOUND", message: "Active rentable unit not found." } };
+  if (input.guest_count > unit.max_guests) {
+    return {
+      error: {
+        status: 400,
+        code: "VALIDATION_ERROR",
+        message: `Guest count (${input.guest_count}) exceeds unit capacity (${unit.max_guests}).`,
+      },
+    };
+  }
+
+  if (isLockingBookingStatus(input.status)) {
+    const conflicts = checkDemoConflicts(
+      db,
+      unit.id,
+      input.check_in_date,
+      input.check_out_date
+    );
+    if (conflicts.length > 0) {
+      return {
+        error: {
+          status: 409,
+          code: "BOOKING_DATE_CONFLICT",
+          message: "The selected unit is not available for the requested dates.",
+        },
+      };
+    }
+  }
+
+  const quote = computeBookingQuote({
+    checkInDate: input.check_in_date,
+    checkOutDate: input.check_out_date,
+    baseNightlyRateCentavos: unit.base_nightly_rate_centavos,
+    weekendNightlyRateCentavos: unit.weekend_nightly_rate_centavos,
+    cleaningFeeCentavos: unit.cleaning_fee_centavos,
+    discountCentavos: input.discount_centavos,
+    taxCentavos: input.tax_centavos,
+  });
+
+  const now = new Date().toISOString();
+  const seq = db.bookingSeq++;
+  const ym = now.slice(0, 7).replace("-", "");
+  const booking: Booking = {
+    id: crypto.randomUUID(),
+    booking_ref: `VPOS-${ym}-${String(seq).padStart(4, "0")}`,
+    property_id: unit.property_id,
+    rentable_unit_id: unit.id,
+    guest_id: input.guest_id,
+    status: input.status,
+    source: input.source,
+    check_in_date: input.check_in_date,
+    check_out_date: input.check_out_date,
+    nights: quote.nights,
+    guest_count: input.guest_count,
+    currency_code: "PHP",
+    nightly_rate_snapshot_centavos: quote.nightlyRateSnapshotCentavos,
+    nights_subtotal_centavos: quote.nightsSubtotalCentavos,
+    cleaning_fee_centavos: quote.cleaningFeeCentavos,
+    extra_guest_fee_centavos: quote.extraGuestFeeCentavos,
+    discount_centavos: quote.discountCentavos,
+    tax_centavos: quote.taxCentavos,
+    total_amount_centavos: quote.totalAmountCentavos,
+    deposit_required_centavos: input.deposit_required_centavos,
+    payment_deadline: input.payment_deadline ?? null,
+    payment_status: "unpaid",
+    hold_expires_at:
+      input.status === "pending"
+        ? new Date(Date.now() + (input.hold_hours ?? 24) * 3600_000).toISOString()
+        : null,
+    cancelled_at: null,
+    cancellation_reason: null,
+    special_requests: input.special_requests ?? null,
+    internal_notes: input.internal_notes ?? null,
+    created_at: now,
+    updated_at: now,
+  };
+
+  db.bookings.unshift(booking);
+  db.auditLogs.unshift({
+    id: crypto.randomUUID(),
+    actor_id: db.staff.id,
+    action: "booking.created",
+    entity_type: "booking",
+    entity_id: booking.id,
+    created_at: now,
+  });
+  writeDemoDb(db);
+  return { booking: enrichBooking(db, booking) };
+}
+
+export function demoTransitionBooking(
+  db: DemoDb,
+  bookingId: string,
+  toStatus: BookingStatus,
+  reason?: string | null
+) {
+  const b = db.bookings.find((x) => x.id === bookingId);
+  if (!b) return { error: { status: 404, code: "NOT_FOUND", message: "Booking not found." } };
+  if (!canTransitionBookingStatus(b.status, toStatus)) {
+    return {
+      error: {
+        status: 422,
+        code: "INVALID_STATE_TRANSITION",
+        message: `Cannot transition booking from '${b.status}' to '${toStatus}'.`,
+      },
+    };
+  }
+  if (isLockingBookingStatus(toStatus)) {
+    const conflicts = checkDemoConflicts(
+      db,
+      b.rentable_unit_id,
+      b.check_in_date,
+      b.check_out_date,
+      b.id
+    );
+    if (conflicts.length > 0) {
+      return {
+        error: {
+          status: 409,
+          code: "BOOKING_DATE_CONFLICT",
+          message: "The selected unit is not available for the requested dates.",
+        },
+      };
+    }
+  }
+  const now = new Date().toISOString();
+  b.status = toStatus;
+  b.updated_at = now;
+  if (toStatus === "confirmed") b.hold_expires_at = null;
+  if (toStatus === "cancelled") {
+    b.cancelled_at = now;
+    b.cancellation_reason = reason ?? null;
+  }
+  writeDemoDb(db);
+  return { booking: enrichBooking(db, b) };
+}
+
+export function demoCreateBlock(
+  db: DemoDb,
+  input: {
+    rentable_unit_id: string;
+    start_date: string;
+    end_date: string;
+    reason: CalendarBlockReason;
+    notes?: string | null;
+  }
+) {
+  const unit = db.units.find((u) => u.id === input.rentable_unit_id);
+  if (!unit) return { error: { status: 404, code: "NOT_FOUND", message: "Rentable unit not found." } };
+  const conflicts = checkDemoConflicts(db, unit.id, input.start_date, input.end_date);
+  if (conflicts.length > 0) {
+    return {
+      error: {
+        status: 409,
+        code: "BOOKING_DATE_CONFLICT",
+        message: "Cannot block dates: overlaps an existing booking or block.",
+      },
+    };
+  }
+  const block: CalendarBlock = {
+    id: crypto.randomUUID(),
+    property_id: unit.property_id,
+    rentable_unit_id: unit.id,
+    start_date: input.start_date,
+    end_date: input.end_date,
+    reason: input.reason,
+    notes: input.notes ?? null,
+    created_at: new Date().toISOString(),
+  };
+  db.blocks.push(block);
+  writeDemoDb(db);
+  return { block };
+}
+
+export function demoRecordPayment(
+  db: DemoDb,
+  input: {
+    booking_id?: string | null;
+    entry_type: PaymentEntryType;
+    amount_centavos: number;
+    payment_method: string;
+    reference_number?: string | null;
+    verification_status: PaymentVerificationStatus;
+    notes?: string | null;
+  }
+) {
+  const now = new Date().toISOString();
+  const tx: PaymentTransaction = {
+    id: crypto.randomUUID(),
+    booking_id: input.booking_id ?? null,
+    entry_type: input.entry_type,
+    amount_centavos: input.amount_centavos,
+    currency_code: "PHP",
+    payment_method: input.payment_method,
+    reference_number: input.reference_number ?? null,
+    paid_at: now,
+    proof_storage_path: null,
+    verification_status: input.verification_status,
+    verified_by: input.verification_status === "verified" ? db.staff.id : null,
+    verified_at: input.verification_status === "verified" ? now : null,
+    notes: input.notes ?? null,
+    recorded_by: db.staff.id,
+    created_at: now,
+  };
+  db.payments.unshift(tx);
+
+  if (tx.booking_id) {
+    const b = db.bookings.find((x) => x.id === tx.booking_id);
+    if (b) {
+      const derived = derivePaymentStatus({
+        totalAmountCentavos: b.total_amount_centavos,
+        depositRequiredCentavos: b.deposit_required_centavos,
+        paymentDeadline: b.payment_deadline,
+        bookingStatus: b.status,
+        transactions: db.payments.filter((p) => p.booking_id === b.id),
+      });
+      b.payment_status = derived.paymentStatus;
+    }
+  }
+  writeDemoDb(db);
+  return tx;
+}

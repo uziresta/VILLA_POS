@@ -1,0 +1,177 @@
+import { z } from "zod";
+
+const isoDate = z
+  .string()
+  .regex(/^\d{4}-\d{2}-\d{2}$/, "Date must be YYYY-MM-DD");
+
+const nonNegInt = z.number().int().min(0);
+
+export const createPropertySchema = z.object({
+  code: z.string().trim().min(2).max(24),
+  name: z.string().trim().min(2).max(120),
+  property_type: z.string().trim().min(2).max(50).default("villa"),
+  address: z.string().trim().min(3).max(300),
+  description: z.string().trim().max(2000).nullable().optional(),
+  amenities: z.array(z.string().trim().min(1)).default([]),
+  house_rules: z.string().trim().max(2000).nullable().optional(),
+  timezone: z.string().trim().default("Asia/Manila"),
+  default_check_in_time: z.string().regex(/^\d{2}:\d{2}(:\d{2})?$/).default("14:00"),
+  default_check_out_time: z.string().regex(/^\d{2}:\d{2}(:\d{2})?$/).default("12:00"),
+});
+
+export const updatePropertySchema = createPropertySchema.partial().extend({
+  is_active: z.boolean().optional(),
+});
+
+export const createUnitSchema = z.object({
+  code: z.string().trim().min(1).max(24),
+  name: z.string().trim().min(2).max(120),
+  unit_type: z.string().trim().min(2).max(50).default("room"),
+  description: z.string().trim().max(2000).nullable().optional(),
+  max_guests: z.number().int().min(1).max(100),
+  bedrooms: z.number().int().min(0).max(50).default(1),
+  bathrooms: z.number().min(0).max(50).default(1),
+  bed_config: z.string().trim().max(200).nullable().optional(),
+  amenities: z.array(z.string().trim().min(1)).default([]),
+  base_nightly_rate_centavos: nonNegInt,
+  weekend_nightly_rate_centavos: nonNegInt.nullable().optional(),
+  holiday_nightly_rate_centavos: nonNegInt.nullable().optional(),
+  cleaning_fee_centavos: nonNegInt.default(0),
+  security_deposit_centavos: nonNegInt.default(0),
+  extra_guest_fee_centavos: nonNegInt.default(0),
+});
+
+export const updateUnitSchema = createUnitSchema.partial().extend({
+  is_active: z.boolean().optional(),
+});
+
+export const createGuestSchema = z
+  .object({
+    full_name: z.string().trim().min(2).max(150),
+    email: z.string().trim().email().nullable().optional(),
+    phone: z.string().trim().min(6).max(30).nullable().optional(),
+    emergency_contact_name: z.string().trim().max(150).nullable().optional(),
+    emergency_contact_phone: z.string().trim().max(30).nullable().optional(),
+    preferences: z.string().trim().max(1000).nullable().optional(),
+    internal_notes: z.string().trim().max(2000).nullable().optional(),
+  })
+  .refine((d) => Boolean(d.email || d.phone), {
+    message: "At least one of email or phone is required",
+  });
+
+export const updateGuestSchema = z.object({
+  full_name: z.string().trim().min(2).max(150).optional(),
+  email: z.string().trim().email().nullable().optional(),
+  phone: z.string().trim().min(6).max(30).nullable().optional(),
+  emergency_contact_name: z.string().trim().max(150).nullable().optional(),
+  emergency_contact_phone: z.string().trim().max(30).nullable().optional(),
+  preferences: z.string().trim().max(1000).nullable().optional(),
+  internal_notes: z.string().trim().max(2000).nullable().optional(),
+  is_flagged: z.boolean().optional(),
+  flag_reason: z.string().trim().max(500).nullable().optional(),
+});
+
+export const createBookingSchema = z
+  .object({
+    rentable_unit_id: z.string().uuid(),
+    guest_id: z.string().uuid(),
+    status: z.enum(["inquiry", "pending", "confirmed"]).default("pending"),
+    source: z
+      .enum([
+        "direct",
+        "walk_in",
+        "airbnb",
+        "booking_com",
+        "facebook",
+        "phone",
+        "email",
+        "other",
+      ])
+      .default("direct"),
+    check_in_date: isoDate,
+    check_out_date: isoDate,
+    guest_count: z.number().int().min(1).max(100),
+    discount_centavos: nonNegInt.default(0),
+    tax_centavos: nonNegInt.default(0),
+    deposit_required_centavos: nonNegInt.default(0),
+    payment_deadline: z.string().datetime().nullable().optional(),
+    hold_hours: z.number().int().min(1).max(168).optional(),
+    special_requests: z.string().trim().max(1000).nullable().optional(),
+    internal_notes: z.string().trim().max(2000).nullable().optional(),
+  })
+  .refine((d) => d.check_out_date > d.check_in_date, {
+    message: "check_out_date must be after check_in_date",
+    path: ["check_out_date"],
+  });
+
+export const updateBookingSchema = z
+  .object({
+    rentable_unit_id: z.string().uuid().optional(),
+    check_in_date: isoDate.optional(),
+    check_out_date: isoDate.optional(),
+    guest_count: z.number().int().min(1).max(100).optional(),
+    discount_centavos: nonNegInt.optional(),
+    tax_centavos: nonNegInt.optional(),
+    deposit_required_centavos: nonNegInt.optional(),
+    payment_deadline: z.string().datetime().nullable().optional(),
+    special_requests: z.string().trim().max(1000).nullable().optional(),
+    internal_notes: z.string().trim().max(2000).nullable().optional(),
+  })
+  .refine(
+    (d) =>
+      !d.check_in_date || !d.check_out_date || d.check_out_date > d.check_in_date,
+    {
+      message: "check_out_date must be after check_in_date",
+      path: ["check_out_date"],
+    }
+  );
+
+export const transitionBookingSchema = z.object({
+  status: z.enum([
+    "inquiry",
+    "pending",
+    "confirmed",
+    "checked_in",
+    "checked_out",
+    "cancelled",
+    "no_show",
+  ]),
+  reason: z.string().trim().max(500).nullable().optional(),
+});
+
+export const createCalendarBlockSchema = z
+  .object({
+    rentable_unit_id: z.string().uuid(),
+    start_date: isoDate,
+    end_date: isoDate,
+    reason: z.enum(["maintenance", "owner_use", "repair", "other"]).default("other"),
+    notes: z.string().trim().max(500).nullable().optional(),
+  })
+  .refine((d) => d.end_date > d.start_date, {
+    message: "end_date must be after start_date",
+    path: ["end_date"],
+  });
+
+export const createPaymentSchema = z
+  .object({
+    booking_id: z.string().uuid().nullable().optional(),
+    entry_type: z.enum(["payment", "refund", "adjustment"]).default("payment"),
+    amount_centavos: z.number().int().min(1),
+    payment_method: z.string().trim().min(2).max(50),
+    reference_number: z.string().trim().max(120).nullable().optional(),
+    paid_at: z.string().datetime().optional(),
+    proof_storage_path: z.string().trim().max(500).nullable().optional(),
+    verification_status: z
+      .enum(["pending_verification", "verified"])
+      .default("verified"),
+    notes: z.string().trim().max(1000).nullable().optional(),
+  })
+  .refine((d) => d.entry_type === "adjustment" || Boolean(d.booking_id), {
+    message: "booking_id is required for payments and refunds",
+    path: ["booking_id"],
+  });
+
+export const verifyPaymentSchema = z.object({
+  verification_status: z.enum(["verified", "rejected"]),
+  notes: z.string().trim().max(1000).nullable().optional(),
+});

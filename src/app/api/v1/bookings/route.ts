@@ -1,0 +1,194 @@
+import type { NextRequest } from "next/server";
+import {
+  apiError,
+  mapDbError,
+  ok,
+  paginated,
+  parsePagination,
+  requireAuth,
+  writeAuditLog,
+} from "@/lib/api-helpers";
+import {
+  demoCreateBooking,
+  enrichBooking,
+  isDemoMode,
+  readDemoDb,
+} from "@/lib/demo-store";
+import { computeBookingQuote } from "@/lib/money";
+import { createBookingSchema } from "@/lib/validation";
+
+export async function GET(request: NextRequest) {
+  if (isDemoMode()) {
+    const db = readDemoDb();
+    const status = request.nextUrl.searchParams.get("status");
+    const items = db.bookings
+      .filter((b) => !status || b.status === status)
+      .map((b) => enrichBooking(db, b));
+    return paginated(items, { page: 1, page_size: 50, total: items.length });
+  }
+
+  const auth = await requireAuth("bookings:read");
+  if ("response" in auth) return auth.response;
+
+  const { supabase } = auth.ctx;
+  const sp = request.nextUrl.searchParams;
+  const { page, pageSize, from, to } = parsePagination(sp);
+
+  let query = supabase
+    .from("bookings")
+    .select(
+      "*, property:properties(id, code, name), rentable_unit:rentable_units(id, code, name), guest:guests(id, full_name, email, phone)",
+      { count: "exact" }
+    )
+    .order("created_at", { ascending: false })
+    .range(from, to);
+
+  const propertyId = sp.get("property_id");
+  const unitId = sp.get("unit_id");
+  const status = sp.get("status");
+  const paymentStatus = sp.get("payment_status");
+  const source = sp.get("source");
+  const checkInFrom = sp.get("check_in_from");
+  const checkInTo = sp.get("check_in_to");
+  const search = sp.get("search")?.trim();
+
+  if (propertyId) query = query.eq("property_id", propertyId);
+  if (unitId) query = query.eq("rentable_unit_id", unitId);
+  if (status) query = query.eq("status", status);
+  if (paymentStatus) query = query.eq("payment_status", paymentStatus);
+  if (source) query = query.eq("source", source);
+  if (checkInFrom) query = query.gte("check_in_date", checkInFrom);
+  if (checkInTo) query = query.lte("check_in_date", checkInTo);
+  if (search) query = query.ilike("booking_ref", `%${search}%`);
+
+  const { data, count, error } = await query;
+  if (error) return mapDbError(error);
+
+  return paginated(data ?? [], { page, page_size: pageSize, total: count ?? 0 });
+}
+
+export async function POST(request: NextRequest) {
+  if (isDemoMode()) {
+    const body = await request.json().catch(() => null);
+    const parsed = createBookingSchema.safeParse(body);
+    if (!parsed.success) {
+      return apiError(400, "VALIDATION_ERROR", "Invalid booking payload.", parsed.error.flatten());
+    }
+    const res = demoCreateBooking(readDemoDb(), parsed.data);
+    if (res.error) return apiError(res.error.status, res.error.code, res.error.message);
+    return ok(res.booking, 201);
+  }
+
+  const auth = await requireAuth("bookings:write");
+  if ("response" in auth) return auth.response;
+
+  const { supabase, staff } = auth.ctx;
+  const idempotencyKey = request.headers.get("Idempotency-Key")?.trim() || null;
+
+  if (idempotencyKey) {
+    const { data: existing } = await supabase
+      .from("bookings")
+      .select("*")
+      .eq("idempotency_key", idempotencyKey)
+      .maybeSingle();
+    if (existing) return ok(existing, 200);
+  }
+
+  const body = await request.json().catch(() => null);
+  const parsed = createBookingSchema.safeParse(body);
+  if (!parsed.success) {
+    return apiError(400, "VALIDATION_ERROR", "Invalid booking payload.", parsed.error.flatten());
+  }
+
+  const input = parsed.data;
+
+  // Fetch unit for pricing & capacity validation
+  const { data: unit, error: unitErr } = await supabase
+    .from("rentable_units")
+    .select("*")
+    .eq("id", input.rentable_unit_id)
+    .single();
+
+  if (unitErr || !unit || !unit.is_active) {
+    return apiError(404, "NOT_FOUND", "Active rentable unit not found.");
+  }
+
+  if (input.guest_count > unit.max_guests) {
+    return apiError(
+      400,
+      "VALIDATION_ERROR",
+      `Guest count (${input.guest_count}) exceeds unit capacity (${unit.max_guests}).`
+    );
+  }
+
+  // Server-computed pricing snapshot
+  const quote = computeBookingQuote({
+    checkInDate: input.check_in_date,
+    checkOutDate: input.check_out_date,
+    baseNightlyRateCentavos: unit.base_nightly_rate_centavos,
+    weekendNightlyRateCentavos: unit.weekend_nightly_rate_centavos,
+    cleaningFeeCentavos: unit.cleaning_fee_centavos,
+    discountCentavos: input.discount_centavos,
+    taxCentavos: input.tax_centavos,
+  });
+
+  // Compute pending hold expiration if status === 'pending'
+  let holdExpiresAt: string | null = null;
+  if (input.status === "pending") {
+    let holdHours: number;
+    if (input.hold_hours !== undefined) {
+      holdHours = input.hold_hours;
+    } else {
+      const { data: settings } = await supabase
+        .from("system_settings")
+        .select("default_hold_hours")
+        .eq("id", 1)
+        .maybeSingle();
+      holdHours = settings?.default_hold_hours ?? 24;
+    }
+    holdExpiresAt = new Date(Date.now() + holdHours * 3600_000).toISOString();
+  }
+
+  const { data, error } = await supabase
+    .from("bookings")
+    .insert({
+      property_id: unit.property_id,
+      rentable_unit_id: unit.id,
+      guest_id: input.guest_id,
+      status: input.status,
+      source: input.source,
+      check_in_date: input.check_in_date,
+      check_out_date: input.check_out_date,
+      guest_count: input.guest_count,
+      nightly_rate_snapshot_centavos: quote.nightlyRateSnapshotCentavos,
+      nights_subtotal_centavos: quote.nightsSubtotalCentavos,
+      cleaning_fee_centavos: quote.cleaningFeeCentavos,
+      extra_guest_fee_centavos: quote.extraGuestFeeCentavos,
+      discount_centavos: quote.discountCentavos,
+      tax_centavos: quote.taxCentavos,
+      total_amount_centavos: quote.totalAmountCentavos,
+      deposit_required_centavos: input.deposit_required_centavos,
+      payment_deadline: input.payment_deadline ?? null,
+      hold_expires_at: holdExpiresAt,
+      special_requests: input.special_requests ?? null,
+      internal_notes: input.internal_notes ?? null,
+      idempotency_key: idempotencyKey,
+      created_by: staff.id,
+    })
+    .select(
+      "*, property:properties(id, code, name), rentable_unit:rentable_units(id, code, name), guest:guests(id, full_name, email, phone)"
+    )
+    .single();
+
+  if (error) return mapDbError(error);
+
+  await writeAuditLog(supabase, {
+    actorId: staff.id,
+    action: "booking.created",
+    entityType: "booking",
+    entityId: data.id,
+    afterData: data,
+  });
+
+  return ok(data, 201);
+}
