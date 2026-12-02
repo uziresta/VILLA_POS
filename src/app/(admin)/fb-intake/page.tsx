@@ -11,6 +11,7 @@ import {
   XCircle,
 } from "lucide-react";
 import { formatPhp } from "@/lib/money";
+import { AlertBanner, BTN_SECONDARY, PageHeader } from "@/components/ui";
 
 interface UnitQuoteOption {
   unit_id: string;
@@ -177,32 +178,18 @@ export default function FbIntakePage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-bold text-slate-900">FB Quick Quote & Booking</h1>
-          <p className="text-sm text-slate-500">
-            Paste a Facebook Messenger inquiry → check live availability, copy an instant PHP quote reply, or log the booking in 1 click.
-          </p>
-        </div>
-        <button
-          type="button"
-          onClick={loadSample}
-          className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-100"
-        >
-          Load Sample FB Chat
-        </button>
-      </div>
+      <PageHeader
+        title="FB Quick Quote & Booking"
+        description="Paste a Facebook Messenger inquiry to check availability, copy a PHP quote reply, or book in 1 click."
+        actions={
+          <button type="button" onClick={loadSample} className={BTN_SECONDARY}>
+            Load Sample FB Chat
+          </button>
+        }
+      />
 
-      {error && (
-        <div className="rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">
-          {error}
-        </div>
-      )}
-      {success && (
-        <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-800">
-          {success}
-        </div>
-      )}
+      {error && <AlertBanner variant="error" message={error} />}
+      {success && <AlertBanner variant="success" message={success} />}
 
       <div className="grid gap-6 lg:grid-cols-2">
         {/* Left: Paste & Extracted Fields */}

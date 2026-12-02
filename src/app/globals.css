@@ -2,15 +2,16 @@
 
 :root {
   color-scheme: light;
-  --bg-canvas: #fafaf9;
+  --bg-canvas: #f8f8f7;
   --bg-surface: #ffffff;
-  --ink-primary: #1c1917;
-  --ink-muted: #57534e;
-  --border-subtle: #e7e5e4;
-  --gold-primary: #a16207;
-  --gold-soft: #fef3c7;
-  --green-primary: #0f766e;
-  --green-soft: #ccfbf1;
+  --bg-subtle: #f4f4f2;
+  --border-default: #e4e4e0;
+  --ink-primary: #18181b;
+  --ink-secondary: #52525b;
+  --ink-muted: #71717a;
+  --brand-primary: #0f766e;
+  --brand-hover: #115e59;
+  --accent-gold: #a16207;
 }
 
 body {
@@ -26,6 +27,16 @@ body {
 
 .tabular-nums {
   font-variant-numeric: tabular-nums;
+}
+
+/* Consistent accessible focus styling for form controls */
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible,
+button:focus-visible,
+a:focus-visible {
+  outline: 2px solid rgba(15, 118, 110, 0.35);
+  outline-offset: 1px;
 }
 
 @media (prefers-reduced-motion: reduce) {

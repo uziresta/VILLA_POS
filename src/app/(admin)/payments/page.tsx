@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Check, CreditCard, Download, RotateCcw, X } from "lucide-react";
 import { QuickPaymentModal } from "@/components/QuickPaymentModal";
 import { PaymentStatusBadge } from "@/components/StatusBadge";
+import { AlertBanner, BTN_SECONDARY, Card, PageHeader } from "@/components/ui";
 import { downloadCsv } from "@/lib/csv";
 import { formatPhp } from "@/lib/money";
 import type { Booking, PaymentTransaction } from "@/lib/types";
@@ -94,26 +95,17 @@ export default function PaymentsPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-bold text-slate-900">Payments & Refunds</h1>
-          <p className="text-sm text-slate-500">
-            Collect balances or issue refunds in 1 click, with instant Facebook Messenger receipt copy.
-          </p>
-        </div>
-        <button
-          onClick={exportPaymentsCsv}
-          className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-100"
-        >
-          <Download className="h-3.5 w-3.5" /> Export CSV
-        </button>
-      </div>
+      <PageHeader
+        title="Payments & Refunds"
+        description="Collect balances or issue refunds in 1 click, with instant Facebook Messenger receipt copy."
+        actions={
+          <button type="button" onClick={exportPaymentsCsv} className={BTN_SECONDARY}>
+            <Download className="h-3.5 w-3.5" aria-hidden="true" /> Export CSV
+          </button>
+        }
+      />
 
-      {error && (
-        <div className="rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">
-          {error}
-        </div>
-      )}
+      {error && <AlertBanner variant="error" message={error} />}
 
       {/* Who Still Owes Strip */}
       <div className="space-y-3">
@@ -185,21 +177,22 @@ export default function PaymentsPage() {
         <h2 className="text-sm font-semibold uppercase tracking-wide text-slate-500">
           Transaction History ({payments.length})
         </h2>
-        <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white">
-          <table className="w-full text-left text-sm">
-            <thead className="bg-slate-50 text-xs uppercase text-slate-500">
-              <tr>
-                <th className="px-4 py-3">Date</th>
-                <th className="px-4 py-3">Booking</th>
-                <th className="px-4 py-3">Guest</th>
-                <th className="px-4 py-3">Type</th>
-                <th className="px-4 py-3">Method / Ref</th>
-                <th className="px-4 py-3">Amount</th>
-                <th className="px-4 py-3">Status</th>
-                <th className="px-4 py-3">Actions</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
+        <Card className="overflow-hidden">
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-sm">
+              <thead className="border-b border-zinc-200/80 bg-[#F4F4F2] text-[11px] font-semibold uppercase tracking-wider text-zinc-500">
+                <tr>
+                  <th className="px-4 py-2.5">Date</th>
+                  <th className="px-4 py-2.5">Booking</th>
+                  <th className="px-4 py-2.5">Guest</th>
+                  <th className="px-4 py-2.5">Type</th>
+                  <th className="px-4 py-2.5">Method / Ref</th>
+                  <th className="px-4 py-2.5 text-right">Amount</th>
+                  <th className="px-4 py-2.5">Status</th>
+                  <th className="px-4 py-2.5 text-right">Actions</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-zinc-100">
               {payments.length === 0 ? (
                 <tr>
                   <td colSpan={8} className="px-4 py-8 text-center text-slate-400">
@@ -259,7 +252,8 @@ export default function PaymentsPage() {
               )}
             </tbody>
           </table>
-        </div>
+          </div>
+        </Card>
       </div>
 
       {activeModal && (

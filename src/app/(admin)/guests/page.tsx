@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { Flag, Plus, Search } from "lucide-react";
+import { AlertBanner, BTN_PRIMARY, Card, PageHeader } from "@/components/ui";
 import type { Guest } from "@/lib/types";
 
 interface GuestRow extends Guest {
@@ -63,26 +64,21 @@ export default function GuestsPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-bold text-slate-900">Guests</h1>
-          <p className="text-sm text-slate-500">
-            Guest contact records, stay counts, preferences, and incident flags.
-          </p>
-        </div>
-        <button
-          onClick={() => setShowForm((v) => !v)}
-          className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-700"
-        >
-          <Plus className="h-4 w-4" /> Add Guest
-        </button>
-      </div>
+      <PageHeader
+        title="Guests"
+        description="Guest contact records, stay counts, preferences, and incident flags."
+        actions={
+          <button
+            type="button"
+            onClick={() => setShowForm((v) => !v)}
+            className={BTN_PRIMARY}
+          >
+            <Plus className="h-3.5 w-3.5" aria-hidden="true" /> Add Guest
+          </button>
+        }
+      />
 
-      {error && (
-        <div className="rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">
-          {error}
-        </div>
-      )}
+      {error && <AlertBanner variant="error" message={error} />}
 
       {showForm && (
         <form
@@ -143,18 +139,19 @@ export default function GuestsPage() {
         />
       </div>
 
-      <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white">
-        <table className="w-full text-left text-sm">
-          <thead className="bg-slate-50 text-xs uppercase text-slate-500">
-            <tr>
-              <th className="px-5 py-3">Guest</th>
-              <th className="px-5 py-3">Contact</th>
-              <th className="px-5 py-3">Stays</th>
-              <th className="px-5 py-3">Preferences</th>
-              <th className="px-5 py-3">Status</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-slate-100">
+      <Card className="overflow-hidden">
+        <div className="overflow-x-auto">
+          <table className="w-full text-left text-sm">
+            <thead className="border-b border-zinc-200/80 bg-[#F4F4F2] text-[11px] font-semibold uppercase tracking-wider text-zinc-500">
+              <tr>
+                <th className="px-5 py-2.5">Guest</th>
+                <th className="px-5 py-2.5">Contact</th>
+                <th className="px-5 py-2.5">Stays</th>
+                <th className="px-5 py-2.5">Preferences</th>
+                <th className="px-5 py-2.5">Status</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-zinc-100">
             {guests.length === 0 ? (
               <tr>
                 <td colSpan={5} className="px-5 py-8 text-center text-slate-400">
@@ -189,7 +186,8 @@ export default function GuestsPage() {
             )}
           </tbody>
         </table>
-      </div>
+        </div>
+      </Card>
     </div>
   );
 }

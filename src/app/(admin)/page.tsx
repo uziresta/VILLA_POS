@@ -3,15 +3,26 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import {
-  AlertTriangle,
+  Activity,
   ArrowUpRight,
+  Building2,
   CalendarDays,
   Clock,
   Sparkles,
+  TrendingUp,
   Wallet,
 } from "lucide-react";
 import { formatPhp } from "@/lib/money";
 import { BookingStatusBadge, PaymentStatusBadge } from "@/components/StatusBadge";
+import {
+  AlertBanner,
+  BTN_PRIMARY,
+  BTN_SECONDARY,
+  Card,
+  EmptyState,
+  LoadingState,
+  PageHeader,
+} from "@/components/ui";
 import type { BookingStatus, PaymentStatus } from "@/lib/types";
 
 interface DashboardData {
@@ -41,6 +52,12 @@ interface DashboardData {
     rentable_unit?: { name: string } | null;
     property?: { name: string } | null;
   }>;
+  recent_activity?: Array<{
+    id: string;
+    action: string;
+    entity_type: string;
+    created_at: string;
+  }>;
   alerts: Array<{ type: string; message: string; booking_id?: string }>;
 }
 
@@ -58,195 +75,220 @@ export default function DashboardPage() {
       .catch((err) => setError(err instanceof Error ? err.message : "Error loading dashboard"));
   }, []);
 
-  if (error) {
-    return (
-      <div className="rounded-2xl border border-amber-200 bg-amber-50 p-6 text-sm text-amber-900">
-        <p className="font-semibold">Dashboard unavailable</p>
-        <p className="mt-1">{error}</p>
-      </div>
-    );
-  }
-
-  if (!data) {
-    return <div className="py-12 text-center text-sm text-stone-400">Loading overview...</div>;
-  }
+  if (error) return <AlertBanner variant="error" message={error} />;
+  if (!data) return <LoadingState label="Loading dashboard overview..." />;
 
   const netIncome =
     data.monthly_net_revenue_centavos - (data.monthly_expenses_centavos ?? 0);
 
   return (
-    <div className="space-y-8">
-      {/* Editorial Welcome Header */}
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <p className="text-xs font-semibold uppercase tracking-[0.18em] text-[#A16207]">
-            Owner Overview • {data.date}
-          </p>
-          <h1 className="font-display mt-1 text-3xl font-bold tracking-tight text-[#1C1917]">
-            Gold &amp; Green Villas
-          </h1>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <Link
-            href="/fb-intake"
-            className="inline-flex items-center gap-1.5 rounded-full border border-stone-300 bg-white px-4 py-2 text-xs font-semibold text-[#1C1917] transition hover:border-amber-400 hover:bg-amber-50"
-          >
-            <Sparkles className="h-3.5 w-3.5 text-[#A16207]" /> Paste FB Inquiry
-          </Link>
-          <Link
-            href="/calendar"
-            className="inline-flex items-center gap-1.5 rounded-full bg-[#0F766E] px-4 py-2 text-xs font-semibold text-white transition hover:bg-[#115E59]"
-          >
-            <CalendarDays className="h-3.5 w-3.5" /> Open Calendar
-          </Link>
-        </div>
-      </div>
+    <div className="space-y-6">
+      <PageHeader
+        title="Overview"
+        description={`Operational snapshot for ${data.date} (Asia/Manila)`}
+        actions={
+          <>
+            <Link href="/fb-intake" className={BTN_SECONDARY}>
+              <Sparkles className="h-3.5 w-3.5 text-[#A16207]" aria-hidden="true" />
+              FB Quick Quote
+            </Link>
+            <Link href="/calendar" className={BTN_PRIMARY}>
+              <CalendarDays className="h-3.5 w-3.5" aria-hidden="true" />
+              Open Calendar
+            </Link>
+          </>
+        }
+      />
 
-      {/* Balanced 4-Card Bento Metrics */}
+      {/* 4 Compact SaaS KPI Cards */}
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <div className="rounded-2xl border border-stone-200/90 bg-white p-5 shadow-2xs">
-          <div className="text-[11px] font-semibold uppercase tracking-wider text-stone-400">
-            Today&apos;s Status
-          </div>
-          <div className="mt-2 flex items-baseline gap-2">
-            <span className="tabular-nums text-3xl font-bold text-[#1C1917]">
-              {data.available_units_today}
-            </span>
-            <span className="text-xs text-stone-500">
-              of {data.total_units} villas open
-            </span>
-          </div>
-          <div className="mt-3 text-xs text-stone-500">
-            {data.check_ins_today} check-in (2 PM) • {data.check_outs_today} out (11 AM)
-          </div>
-        </div>
-
-        <div className="rounded-2xl border border-stone-200/90 bg-white p-5 shadow-2xs">
-          <div className="flex items-center justify-between">
-            <span className="text-[11px] font-semibold uppercase tracking-wider text-stone-400">
-              Needs Action
-            </span>
-            <Clock className="h-4 w-4 text-[#A16207]" />
-          </div>
-          <div className="mt-2 flex items-baseline gap-2">
-            <span className="tabular-nums text-3xl font-bold text-[#1C1917]">
-              {data.pending_bookings_count}
-            </span>
-            <span className="text-xs text-stone-500">pending hold(s)</span>
-          </div>
-          <div className="mt-3 text-xs text-stone-500">
-            {data.unpaid_or_partial_bookings_count} booking(s) with balance due
-          </div>
-        </div>
-
-        <div className="rounded-2xl border border-stone-200/90 bg-white p-5 shadow-2xs">
-          <div className="flex items-center justify-between">
-            <span className="text-[11px] font-semibold uppercase tracking-wider text-stone-400">
-              Monthly Collected
-            </span>
-            <Wallet className="h-4 w-4 text-[#0F766E]" />
-          </div>
-          <div className="tabular-nums mt-2 text-2xl font-bold text-[#0F766E]">
-            {formatPhp(data.monthly_net_revenue_centavos)}
-          </div>
-          <div className="mt-3 text-xs text-stone-500">
-            Expenses: {formatPhp(data.monthly_expenses_centavos ?? 0)}
-          </div>
-        </div>
-
-        <div className="rounded-2xl border border-stone-800 bg-[#1C1917] p-5 text-white shadow-sm">
-          <div className="text-[11px] font-semibold uppercase tracking-wider text-amber-300/90">
-            Est. Net Income (NOI)
-          </div>
-          <div className="tabular-nums mt-2 text-2xl font-bold text-white">
-            {formatPhp(netIncome)}
-          </div>
-          <div className="mt-3 text-xs text-stone-400">
-            Occupancy today: {data.occupancy_rate_percent}%
-          </div>
-        </div>
+        <MetricCard
+          label="Villas Open Today"
+          value={`${data.available_units_today} / ${data.total_units}`}
+          sub={`${data.check_ins_today} in (2 PM) · ${data.check_outs_today} out (11 AM)`}
+          icon={<Building2 className="h-4 w-4 text-zinc-400" aria-hidden="true" />}
+        />
+        <MetricCard
+          label="Pending & Balances"
+          value={`${data.pending_bookings_count} holds`}
+          sub={`${data.unpaid_or_partial_bookings_count} booking(s) with balance due`}
+          icon={<Clock className="h-4 w-4 text-[#A16207]" aria-hidden="true" />}
+        />
+        <MetricCard
+          label="Monthly Net Revenue"
+          value={formatPhp(data.monthly_net_revenue_centavos)}
+          sub={`Gross ${formatPhp(data.monthly_gross_revenue_centavos)} · Refunds ${formatPhp(data.monthly_refunds_centavos)}`}
+          icon={<Wallet className="h-4 w-4 text-[#0F766E]" aria-hidden="true" />}
+          valueClass="text-[#0F766E]"
+        />
+        <MetricCard
+          label="Est. Net Operating Income"
+          value={formatPhp(netIncome)}
+          sub={`Expenses ${formatPhp(data.monthly_expenses_centavos ?? 0)} · Occ ${data.occupancy_rate_percent}%`}
+          icon={<TrendingUp className="h-4 w-4 text-zinc-400" aria-hidden="true" />}
+        />
       </div>
 
-      {/* Alerts */}
+      {/* Operational Alerts */}
       {data.alerts.length > 0 && (
-        <div className="rounded-2xl border border-amber-300/80 bg-amber-50/80 p-4">
-          <div className="mb-1.5 flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-amber-900">
-            <AlertTriangle className="h-4 w-4 text-[#A16207]" />
-            Attention Needed ({data.alerts.length})
-          </div>
-          <ul className="space-y-1 text-sm text-amber-950">
-            {data.alerts.map((a, idx) => (
-              <li key={idx}>• {a.message}</li>
-            ))}
-          </ul>
+        <div className="space-y-2">
+          {data.alerts.map((a, idx) => (
+            <AlertBanner key={idx} variant="warning" message={a.message} />
+          ))}
         </div>
       )}
 
-      {/* Upcoming Stays — Clean Editorial List */}
-      <div className="overflow-hidden rounded-2xl border border-stone-200/90 bg-white shadow-2xs">
-        <div className="flex items-center justify-between border-b border-stone-100 px-6 py-4">
-          <div>
-            <h2 className="font-display text-lg font-bold text-[#1C1917]">
-              Upcoming Stays
-            </h2>
-            <p className="text-xs text-stone-500">Next arrivals for Gold Villa &amp; Green Villa</p>
+      {/* Main 12-col Split: Upcoming Stays (8) + Recent Activity (4) */}
+      <div className="grid items-start gap-6 lg:grid-cols-12">
+        <Card className="overflow-hidden lg:col-span-8">
+          <div className="flex items-center justify-between border-b border-zinc-200/80 px-5 py-3.5">
+            <div>
+              <h2 className="text-sm font-semibold text-zinc-900">
+                Upcoming Reservations
+              </h2>
+              <p className="text-xs text-zinc-500">
+                Confirmed stays and active 24-hour holds
+              </p>
+            </div>
+            <Link
+              href="/bookings"
+              className="inline-flex items-center gap-1 text-xs font-medium text-[#0F766E] hover:underline"
+            >
+              View all <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
+            </Link>
           </div>
-          <Link
-            href="/bookings"
-            className="inline-flex items-center gap-1 text-xs font-semibold text-[#0F766E] hover:underline"
-          >
-            All bookings <ArrowUpRight className="h-3.5 w-3.5" />
-          </Link>
-        </div>
 
-        <div className="divide-y divide-stone-100">
           {data.upcoming_reservations.length === 0 ? (
-            <div className="px-6 py-12 text-center text-sm text-stone-400">
-              No upcoming bookings yet. Click &ldquo;+ New Booking&rdquo; or paste a Facebook inquiry to add one.
+            <div className="p-6">
+              <EmptyState
+                title="No upcoming stays yet"
+                description="Create a 1-step booking or paste a Facebook Messenger inquiry to schedule your next guest."
+              />
             </div>
           ) : (
-            data.upcoming_reservations.map((b) => {
-              const villaName = b.rentable_unit?.name ?? b.property?.name ?? "Villa";
-              const isGold = villaName.toLowerCase().includes("gold");
-              return (
-                <div
-                  key={b.id}
-                  className="flex flex-wrap items-center justify-between gap-4 px-6 py-4 transition hover:bg-stone-50/70"
-                >
-                  <div className="flex items-center gap-3.5">
-                    <span
-                      className={`h-10 w-1.5 rounded-full ${
-                        isGold ? "bg-[#A16207]" : "bg-[#0F766E]"
-                      }`}
-                    />
-                    <div>
-                      <div className="flex items-center gap-2">
-                        <span className="font-semibold text-[#1C1917]">
-                          {b.guest?.full_name ?? "Guest"}
-                        </span>
-                        <span className="font-mono text-[11px] text-stone-400">
-                          {b.booking_ref}
-                        </span>
-                      </div>
-                      <div className="mt-0.5 text-xs text-stone-500">
-                        {villaName} • {b.check_in_date} → {b.check_out_date}
-                      </div>
-                    </div>
-                  </div>
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-sm">
+                <thead className="border-b border-zinc-200/80 bg-[#F4F4F2] text-[11px] font-semibold uppercase tracking-wider text-zinc-500">
+                  <tr>
+                    <th className="px-5 py-2.5">Guest &amp; Ref</th>
+                    <th className="px-4 py-2.5">Villa</th>
+                    <th className="px-4 py-2.5">Stay</th>
+                    <th className="px-4 py-2.5 text-right">Total</th>
+                    <th className="px-5 py-2.5 text-right">Status</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-zinc-100">
+                  {data.upcoming_reservations.map((b) => {
+                    const villaName =
+                      b.rentable_unit?.name ?? b.property?.name ?? "Villa";
+                    const isGold = villaName.toLowerCase().includes("gold");
+                    return (
+                      <tr key={b.id} className="transition hover:bg-zinc-50/80">
+                        <td className="px-5 py-3">
+                          <div className="font-medium text-zinc-900">
+                            {b.guest?.full_name ?? "Guest"}
+                          </div>
+                          <div className="font-mono text-[11px] text-zinc-400">
+                            {b.booking_ref}
+                          </div>
+                        </td>
+                        <td className="px-4 py-3">
+                          <span className="inline-flex items-center gap-1.5 text-xs font-medium text-zinc-700">
+                            <span
+                              className={`h-2 w-2 rounded-full ${
+                                isGold ? "bg-[#A16207]" : "bg-[#0F766E]"
+                              }`}
+                              aria-hidden="true"
+                            />
+                            {villaName}
+                          </span>
+                        </td>
+                        <td className="tabular-nums px-4 py-3 text-xs text-zinc-600">
+                          {b.check_in_date} → {b.check_out_date}
+                        </td>
+                        <td className="tabular-nums px-4 py-3 text-right text-xs font-semibold text-zinc-900">
+                          {formatPhp(b.total_amount_centavos)}
+                        </td>
+                        <td className="px-5 py-3 text-right">
+                          <div className="inline-flex flex-wrap justify-end gap-1.5">
+                            <BookingStatusBadge status={b.status} />
+                            <PaymentStatusBadge status={b.payment_status} />
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </Card>
 
-                  <div className="flex items-center gap-3">
-                    <span className="tabular-nums text-sm font-bold text-[#1C1917]">
-                      {formatPhp(b.total_amount_centavos)}
+        <Card className="overflow-hidden lg:col-span-4">
+          <div className="flex items-center justify-between border-b border-zinc-200/80 px-5 py-3.5">
+            <div className="flex items-center gap-2">
+              <Activity className="h-4 w-4 text-zinc-400" aria-hidden="true" />
+              <h2 className="text-sm font-semibold text-zinc-900">Recent Activity</h2>
+            </div>
+            <Link
+              href="/activity-log"
+              className="text-xs font-medium text-[#0F766E] hover:underline"
+            >
+              Audit log
+            </Link>
+          </div>
+          <div className="divide-y divide-zinc-100">
+            {(data.recent_activity ?? []).length === 0 ? (
+              <div className="px-5 py-8 text-center text-xs text-zinc-400">
+                No recent admin events yet.
+              </div>
+            ) : (
+              (data.recent_activity ?? []).slice(0, 6).map((item) => (
+                <div key={item.id} className="px-5 py-3">
+                  <div className="font-mono text-xs font-medium text-zinc-800">
+                    {item.action}
+                  </div>
+                  <div className="mt-0.5 flex items-center justify-between text-[11px] text-zinc-400">
+                    <span className="capitalize">
+                      {item.entity_type.replace("_", " ")}
                     </span>
-                    <BookingStatusBadge status={b.status} />
-                    <PaymentStatusBadge status={b.payment_status} />
+                    <span>
+                      {new Date(item.created_at).toLocaleDateString("en-PH")}
+                    </span>
                   </div>
                 </div>
-              );
-            })
-          )}
-        </div>
+              ))
+            )}
+          </div>
+        </Card>
       </div>
     </div>
+  );
+}
+
+function MetricCard({
+  label,
+  value,
+  sub,
+  icon,
+  valueClass = "text-zinc-900",
+}: {
+  label: string;
+  value: string;
+  sub: string;
+  icon: React.ReactNode;
+  valueClass?: string;
+}) {
+  return (
+    <Card className="p-4">
+      <div className="flex items-center justify-between">
+        <span className="text-xs font-medium text-zinc-500">{label}</span>
+        {icon}
+      </div>
+      <div className={`tabular-nums mt-2 text-2xl font-semibold tracking-tight ${valueClass}`}>
+        {value}
+      </div>
+      <div className="mt-1 truncate text-xs text-zinc-500">{sub}</div>
+    </Card>
   );
 }

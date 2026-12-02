@@ -8,6 +8,13 @@ import { BookingReceiptModal } from "@/components/BookingReceiptModal";
 import { EditBookingModal } from "@/components/EditBookingModal";
 import { QuickPaymentModal } from "@/components/QuickPaymentModal";
 import { BookingStatusBadge, PaymentStatusBadge } from "@/components/StatusBadge";
+import {
+  AlertBanner,
+  BTN_PRIMARY,
+  BTN_SECONDARY,
+  Card,
+  PageHeader,
+} from "@/components/ui";
 import type { Booking, BookingStatus, Guest, PaymentTransaction, Property } from "@/lib/types";
 
 export default function BookingsPage() {
@@ -246,40 +253,29 @@ export default function BookingsPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-bold text-slate-900">Bookings</h1>
-          <p className="text-sm text-slate-500">
-            Create, confirm, check-in/out, and cancel reservations with double-booking protection.
-          </p>
-        </div>
-        <div className="flex items-center gap-2">
-          <button
-            onClick={exportBookingsCsv}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-100"
-          >
-            <Download className="h-3.5 w-3.5" /> Export CSV
-          </button>
-          <button
-            onClick={expireHolds}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-100"
-          >
-            <RefreshCw className="h-3.5 w-3.5" /> Sweep Expired Holds
-          </button>
-          <button
-            onClick={() => setShowForm((v) => !v)}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-700"
-          >
-            <Plus className="h-4 w-4" /> New Booking
-          </button>
-        </div>
-      </div>
+      <PageHeader
+        title="Bookings"
+        description="1-step manual reservations, rescheduling, payment collection, and FB booking slips."
+        actions={
+          <>
+            <button type="button" onClick={exportBookingsCsv} className={BTN_SECONDARY}>
+              <Download className="h-3.5 w-3.5" aria-hidden="true" /> Export CSV
+            </button>
+            <button type="button" onClick={expireHolds} className={BTN_SECONDARY}>
+              <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" /> Sweep Holds
+            </button>
+            <button
+              type="button"
+              onClick={() => setShowForm((v) => !v)}
+              className={BTN_PRIMARY}
+            >
+              <Plus className="h-3.5 w-3.5" aria-hidden="true" /> New Booking
+            </button>
+          </>
+        }
+      />
 
-      {error && (
-        <div className="rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">
-          {error}
-        </div>
-      )}
+      {error && <AlertBanner variant="error" message={error} />}
 
       {showForm && (
         <form
@@ -498,21 +494,22 @@ export default function BookingsPage() {
         </select>
       </div>
 
-      <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white">
-        <table className="w-full text-left text-sm">
-          <thead className="bg-slate-50 text-xs uppercase text-slate-500">
-            <tr>
-              <th className="px-4 py-3">Ref</th>
-              <th className="px-4 py-3">Guest</th>
-              <th className="px-4 py-3">Property / Unit</th>
-              <th className="px-4 py-3">Stay</th>
-              <th className="px-4 py-3">Total</th>
-              <th className="px-4 py-3">Status</th>
-              <th className="px-4 py-3">Payment</th>
-              <th className="px-4 py-3">Actions</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-slate-100">
+      <Card className="overflow-hidden">
+        <div className="overflow-x-auto">
+          <table className="w-full text-left text-sm">
+            <thead className="border-b border-zinc-200/80 bg-[#F4F4F2] text-[11px] font-semibold uppercase tracking-wider text-zinc-500">
+              <tr>
+                <th className="px-4 py-2.5">Ref</th>
+                <th className="px-4 py-2.5">Guest</th>
+                <th className="px-4 py-2.5">Villa</th>
+                <th className="px-4 py-2.5">Stay</th>
+                <th className="px-4 py-2.5 text-right">Total</th>
+                <th className="px-4 py-2.5">Status</th>
+                <th className="px-4 py-2.5">Payment</th>
+                <th className="px-4 py-2.5 text-right">Actions</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-zinc-100">
             {bookings.length === 0 ? (
               <tr>
                 <td colSpan={8} className="px-4 py-8 text-center text-slate-400">
@@ -610,7 +607,8 @@ export default function BookingsPage() {
             )}
           </tbody>
         </table>
-      </div>
+        </div>
+      </Card>
 
       {slipBooking && (
         <BookingReceiptModal

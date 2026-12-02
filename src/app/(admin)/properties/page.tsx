@@ -3,6 +3,12 @@
 import { useCallback, useEffect, useState } from "react";
 import { BedDouble, Building2, Pencil, Plus, Save, Trash2, X } from "lucide-react";
 import { formatPhp, pesosToCentavos } from "@/lib/money";
+import {
+  AlertBanner,
+  BTN_PRIMARY,
+  LoadingState,
+  PageHeader,
+} from "@/components/ui";
 import type { Property, RentableUnit } from "@/lib/types";
 
 interface TierDraft {
@@ -228,31 +234,22 @@ export default function PropertiesPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-2xl font-bold text-slate-900">Properties & Villas</h1>
-          <p className="text-sm text-slate-500">
-            Customize room counts, max pax, and pax-tiered pricing (e.g., 10 pax vs. 20 pax) for each villa.
-          </p>
-        </div>
-        <button
-          onClick={() => setShowPropForm((v) => !v)}
-          className="inline-flex items-center gap-2 rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-700"
-        >
-          <Plus className="h-4 w-4" /> Add Property
-        </button>
-      </div>
+      <PageHeader
+        title="Gold & Green Villas"
+        description="Customize room counts, max pax, and pax-tiered pricing (e.g., 10 pax vs. 20 pax) for each villa."
+        actions={
+          <button
+            type="button"
+            onClick={() => setShowPropForm((v) => !v)}
+            className={BTN_PRIMARY}
+          >
+            <Plus className="h-3.5 w-3.5" aria-hidden="true" /> Add Property
+          </button>
+        }
+      />
 
-      {error && (
-        <div className="rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">
-          {error}
-        </div>
-      )}
-      {notice && (
-        <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-800">
-          {notice}
-        </div>
-      )}
+      {error && <AlertBanner variant="error" message={error} />}
+      {notice && <AlertBanner variant="success" message={notice} />}
 
       {/* Edit Villa Rooms & Pax Pricing Tiers Modal */}
       {editingUnit && (
@@ -520,7 +517,7 @@ export default function PropertiesPage() {
       )}
 
       {loading ? (
-        <div className="text-sm text-slate-500">Loading properties...</div>
+        <LoadingState label="Loading villas..." />
       ) : (
         <div className="space-y-4">
           {properties.map((prop) => (

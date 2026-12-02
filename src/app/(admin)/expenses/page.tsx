@@ -4,6 +4,13 @@ import { useCallback, useEffect, useState } from "react";
 import { Download, Plus, Trash2 } from "lucide-react";
 import { downloadCsv } from "@/lib/csv";
 import { formatPhp, pesosToCentavos } from "@/lib/money";
+import {
+  AlertBanner,
+  BTN_PRIMARY,
+  BTN_SECONDARY,
+  Card,
+  PageHeader,
+} from "@/components/ui";
 import type { Expense, ExpenseCategory, Property } from "@/lib/types";
 
 const CATEGORIES: Array<{ value: ExpenseCategory; label: string }> = [
@@ -118,35 +125,26 @@ export default function ExpensesPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-bold text-slate-900">Expenses</h1>
-          <p className="text-sm text-slate-500">
-            Track operating costs by property and category. Filtered total:{" "}
-            <span className="font-semibold text-rose-700">{formatPhp(totalCentavos)}</span>
-          </p>
-        </div>
-        <div className="flex items-center gap-2">
-          <button
-            onClick={exportCsv}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-100"
-          >
-            <Download className="h-3.5 w-3.5" /> Export CSV
-          </button>
-          <button
-            onClick={() => setShowForm((v) => !v)}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-700"
-          >
-            <Plus className="h-4 w-4" /> Add Expense
-          </button>
-        </div>
-      </div>
+      <PageHeader
+        title="Expenses"
+        description={`Track operating costs by villa and category. Filtered total: ${formatPhp(totalCentavos)}`}
+        actions={
+          <>
+            <button type="button" onClick={exportCsv} className={BTN_SECONDARY}>
+              <Download className="h-3.5 w-3.5" aria-hidden="true" /> Export CSV
+            </button>
+            <button
+              type="button"
+              onClick={() => setShowForm((v) => !v)}
+              className={BTN_PRIMARY}
+            >
+              <Plus className="h-3.5 w-3.5" aria-hidden="true" /> Add Expense
+            </button>
+          </>
+        }
+      />
 
-      {error && (
-        <div className="rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">
-          {error}
-        </div>
-      )}
+      {error && <AlertBanner variant="error" message={error} />}
 
       {showForm && (
         <form
@@ -243,20 +241,21 @@ export default function ExpensesPage() {
         </select>
       </div>
 
-      <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white">
-        <table className="w-full text-left text-sm">
-          <thead className="bg-slate-50 text-xs uppercase text-slate-500">
-            <tr>
-              <th className="px-4 py-3">Date</th>
-              <th className="px-4 py-3">Property</th>
-              <th className="px-4 py-3">Category</th>
-              <th className="px-4 py-3">Description</th>
-              <th className="px-4 py-3">Vendor</th>
-              <th className="px-4 py-3">Amount</th>
-              <th className="px-4 py-3"></th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-slate-100">
+      <Card className="overflow-hidden">
+        <div className="overflow-x-auto">
+          <table className="w-full text-left text-sm">
+            <thead className="border-b border-zinc-200/80 bg-[#F4F4F2] text-[11px] font-semibold uppercase tracking-wider text-zinc-500">
+              <tr>
+                <th className="px-4 py-2.5">Date</th>
+                <th className="px-4 py-2.5">Villa</th>
+                <th className="px-4 py-2.5">Category</th>
+                <th className="px-4 py-2.5">Description</th>
+                <th className="px-4 py-2.5">Vendor</th>
+                <th className="px-4 py-2.5 text-right">Amount</th>
+                <th className="px-4 py-2.5"></th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-zinc-100">
             {expenses.length === 0 ? (
               <tr>
                 <td colSpan={7} className="px-4 py-8 text-center text-slate-400">
@@ -290,7 +289,8 @@ export default function ExpensesPage() {
             )}
           </tbody>
         </table>
-      </div>
+        </div>
+      </Card>
     </div>
   );
 }
