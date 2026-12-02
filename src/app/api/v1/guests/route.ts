@@ -7,6 +7,7 @@ import {
   paginated,
   parsePagination,
   requireAuth,
+  sanitizeSearchTerm,
   writeAuditLog,
 } from "@/lib/api-helpers";
 import { isDemoMode, readDemoDb, writeDemoDb } from "@/lib/demo-store";
@@ -41,7 +42,7 @@ export async function GET(request: NextRequest) {
   const { supabase } = auth.ctx;
   const sp = request.nextUrl.searchParams;
   const { page, pageSize, from, to } = parsePagination(sp);
-  const search = sp.get("search")?.trim();
+  const search = sanitizeSearchTerm(sp.get("search"));
   const flagged = sp.get("flagged");
 
   let query = supabase

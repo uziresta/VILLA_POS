@@ -14,6 +14,7 @@ import { hasPermission } from "../rbac";
 import { buildCsv, escapeCsvCell } from "../csv";
 import { renderMessageTemplate } from "../templates";
 import { parseFbInquiryText } from "../fb-inquiry-parser";
+import { sanitizeSearchTerm } from "../api-helpers";
 
 describe("Money & PHP Centavo Pricing", () => {
   it("formats and parses centavos without floating point drift", () => {
@@ -193,5 +194,13 @@ describe("Phase 3 — FB Inquiry Parser", () => {
     const parsed = parseFbInquiryText("Magkano po overnight stay?", [], new Date("2026-12-02T00:00:00Z"));
     expect(parsed.checkInDate).toBeNull();
     expect(parsed.warnings.length).toBeGreaterThanOrEqual(2);
+  });
+});
+
+describe("Security Hardening — Input Sanitization", () => {
+  it("strips PostgREST filter metacharacters from search queries", () => {
+    expect(sanitizeSearchTerm("Juan,id.eq.1,full_name.ilike.%")).toBe("Juanid.eq.1full_name.ilike.");
+    expect(sanitizeSearchTerm("  Villa (Main) *'\"  ")).toBe("Villa Main");
+    expect(sanitizeSearchTerm(null)).toBe("");
   });
 });

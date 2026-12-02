@@ -100,6 +100,14 @@ export async function requireAuth(
   return { ctx: { supabase, staff } };
 }
 
+export function sanitizeSearchTerm(raw: string | null): string {
+  if (!raw) return "";
+  return raw
+    .slice(0, 100)
+    .replace(/[,()%*\\'"`]/g, "")
+    .trim();
+}
+
 export function mapDbError(err: { code?: string; message?: string }) {
   if (err.code === "23P01") {
     return apiError(
@@ -118,7 +126,12 @@ export function mapDbError(err: { code?: string; message?: string }) {
   if (err.code === "23503") {
     return apiError(400, "INVALID_REFERENCE", "Referenced record does not exist.");
   }
-  return apiError(500, "DATABASE_ERROR", err.message ?? "Unexpected database error.");
+  console.error("[VILLA_POS DB Error]", err.code ?? "UNKNOWN", err.message ?? "");
+  const message =
+    process.env.NODE_ENV === "production"
+      ? "An unexpected database error occurred."
+      : err.message ?? "Unexpected database error.";
+  return apiError(500, "DATABASE_ERROR", message);
 }
 
 export async function writeAuditLog(
@@ -132,7 +145,7 @@ export async function writeAuditLog(
     afterData?: unknown;
   }
 ) {
-  await supabase.from("audit_logs").insert({
+  const { error } = await supabase.from("audit_logs").insert({
     actor_id: params.actorId,
     action: params.action,
     entity_type: params.entityType,
@@ -140,6 +153,9 @@ export async function writeAuditLog(
     before_data: params.beforeData ?? null,
     after_data: params.afterData ?? null,
   });
+  if (error) {
+    console.error("[VILLA_POS Audit Log Failure]", params.action, error.message);
+  }
 }
 
 export function parsePagination(searchParams: URLSearchParams) {

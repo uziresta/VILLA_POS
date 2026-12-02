@@ -5,6 +5,7 @@ import {
   mapDbError,
   ok,
   requireAuth,
+  sanitizeSearchTerm,
   writeAuditLog,
 } from "@/lib/api-helpers";
 import { isDemoMode, readDemoDb, writeDemoDb } from "@/lib/demo-store";
@@ -27,7 +28,7 @@ export async function GET(request: NextRequest) {
   const includeUnits =
     request.nextUrl.searchParams.get("include_units") !== "false";
   const isActiveParam = request.nextUrl.searchParams.get("is_active");
-  const search = request.nextUrl.searchParams.get("search")?.trim();
+  const search = sanitizeSearchTerm(request.nextUrl.searchParams.get("search"));
 
   let query = supabase
     .from("properties")

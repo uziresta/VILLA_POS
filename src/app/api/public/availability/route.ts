@@ -1,8 +1,12 @@
 import type { NextRequest } from "next/server";
+import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
-import { apiError, ok } from "@/lib/api-helpers";
+import { apiError } from "@/lib/api-helpers";
 import { halfOpenRangesOverlap, isLockingBookingStatus } from "@/lib/booking-rules";
 import { isDemoMode, readDemoDb } from "@/lib/demo-store";
+import { parseIsoDateUtc } from "@/lib/money";
+
+const MAX_PUBLIC_WINDOW_DAYS = 366;
 
 /**
  * Public, read-only availability endpoint for guests visiting from Facebook.
@@ -17,6 +21,21 @@ export async function GET(request: NextRequest) {
   if (!start || !end || !/^\d{4}-\d{2}-\d{2}$/.test(start) || !/^\d{4}-\d{2}-\d{2}$/.test(end)) {
     return apiError(400, "VALIDATION_ERROR", "start and end query params (YYYY-MM-DD) are required.");
   }
+
+  const startDate = parseIsoDateUtc(start);
+  const endDate = parseIsoDateUtc(end);
+  const windowDays = Math.round((endDate.getTime() - startDate.getTime()) / 86_400_000);
+  if (windowDays <= 0 || windowDays > MAX_PUBLIC_WINDOW_DAYS) {
+    return apiError(
+      400,
+      "VALIDATION_ERROR",
+      `Date range must be between 1 and ${MAX_PUBLIC_WINDOW_DAYS} days.`
+    );
+  }
+
+  const cacheHeaders = {
+    "Cache-Control": "public, s-maxage=30, stale-while-revalidate=60",
+  };
 
   if (isDemoMode()) {
     const db = readDemoDb();
@@ -64,13 +83,18 @@ export async function GET(request: NextRequest) {
         })),
     ];
 
-    return ok({
-      business_name: db.settings.business_name,
-      start,
-      end,
-      units,
-      unavailable,
-    });
+    return NextResponse.json(
+      {
+        data: {
+          business_name: db.settings.business_name,
+          start,
+          end,
+          units,
+          unavailable,
+        },
+      },
+      { headers: cacheHeaders }
+    );
   }
 
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -104,6 +128,14 @@ export async function GET(request: NextRequest) {
       .lt("start_date", end)
       .gt("end_date", start),
   ]);
+
+  if (unitsRes.error || bookingsRes.error || blocksRes.error) {
+    console.error(
+      "[VILLA_POS Public Availability Error]",
+      unitsRes.error?.message ?? bookingsRes.error?.message ?? blocksRes.error?.message
+    );
+    return apiError(500, "DATABASE_ERROR", "Unable to fetch availability at this time.");
+  }
 
   const units = (unitsRes.data ?? [])
     .map((u) => {
@@ -140,11 +172,16 @@ export async function GET(request: NextRequest) {
     })),
   ];
 
-  return ok({
-    business_name: settingsRes.data?.business_name ?? "VILLA_POS",
-    start,
-    end,
-    units,
-    unavailable,
-  });
+  return NextResponse.json(
+    {
+      data: {
+        business_name: settingsRes.data?.business_name ?? "VILLA_POS",
+        start,
+        end,
+        units,
+        unavailable,
+      },
+    },
+    { headers: cacheHeaders }
+  );
 }
