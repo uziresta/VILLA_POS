@@ -269,7 +269,15 @@ export default function FbIntakePage() {
               <input
                 type="date"
                 value={checkIn}
-                onChange={(e) => setCheckIn(e.target.value)}
+                onChange={(e) => {
+                  const nextIn = e.target.value;
+                  setCheckIn(nextIn);
+                  if (nextIn && (!checkOut || checkOut <= nextIn)) {
+                    const d = new Date(`${nextIn}T00:00:00Z`);
+                    d.setUTCDate(d.getUTCDate() + 1);
+                    setCheckOut(d.toISOString().slice(0, 10));
+                  }
+                }}
                 className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
               />
               <input

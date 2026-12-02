@@ -16,7 +16,7 @@ export const createPropertySchema = z.object({
   house_rules: z.string().trim().max(2000).nullable().optional(),
   timezone: z.string().trim().default("Asia/Manila"),
   default_check_in_time: z.string().regex(/^\d{2}:\d{2}(:\d{2})?$/).default("14:00"),
-  default_check_out_time: z.string().regex(/^\d{2}:\d{2}(:\d{2})?$/).default("12:00"),
+  default_check_out_time: z.string().regex(/^\d{2}:\d{2}(:\d{2})?$/).default("11:00"),
 });
 
 export const updatePropertySchema = createPropertySchema.partial().extend({

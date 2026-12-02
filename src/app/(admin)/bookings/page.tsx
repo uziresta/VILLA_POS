@@ -31,6 +31,7 @@ export default function BookingsPage() {
     check_out_date: "",
     guest_count: "2",
     deposit_php: "0",
+    early_late_note: "",
     special_requests: "",
   });
 
@@ -97,7 +98,8 @@ export default function BookingsPage() {
         check_out_date: form.check_out_date,
         guest_count: Number(form.guest_count),
         deposit_required_centavos: pesosToCentavos(form.deposit_php || "0"),
-        special_requests: form.special_requests || null,
+        special_requests:
+          [form.early_late_note, form.special_requests].filter(Boolean).join(" | ") || null,
       }),
     });
     const json = await res.json();
@@ -237,13 +239,24 @@ export default function BookingsPage() {
           <input
             required
             type="date"
+            title="Check-in (2:00 PM)"
             value={form.check_in_date}
-            onChange={(e) => setForm({ ...form, check_in_date: e.target.value })}
+            onChange={(e) => {
+              const nextIn = e.target.value;
+              let nextOut = form.check_out_date;
+              if (nextIn && (!nextOut || nextOut <= nextIn)) {
+                const d = new Date(`${nextIn}T00:00:00Z`);
+                d.setUTCDate(d.getUTCDate() + 1);
+                nextOut = d.toISOString().slice(0, 10);
+              }
+              setForm({ ...form, check_in_date: nextIn, check_out_date: nextOut });
+            }}
             className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
           />
           <input
             required
             type="date"
+            title="Check-out (11:00 AM)"
             value={form.check_out_date}
             onChange={(e) => setForm({ ...form, check_out_date: e.target.value })}
             className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
@@ -279,6 +292,25 @@ export default function BookingsPage() {
           >
             Check Availability & Quote
           </button>
+
+          <input
+            placeholder="Early Check-in / Late Check-out note (optional)"
+            value={form.early_late_note}
+            onChange={(e) => setForm({ ...form, early_late_note: e.target.value })}
+            className="rounded-lg border border-slate-300 px-3 py-2 text-sm sm:col-span-3"
+          />
+          {form.rentable_unit_id &&
+            form.check_out_date &&
+            bookings.some(
+              (b) =>
+                b.rentable_unit_id === form.rentable_unit_id &&
+                b.check_in_date === form.check_out_date &&
+                (b.status === "pending" || b.status === "confirmed" || b.status === "checked_in")
+            ) && (
+              <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-medium text-amber-800 sm:col-span-3">
+                Same-Day Turnover Notice: Another guest checks in at 2:00 PM on {form.check_out_date}. Keep check-out strictly at 11:00 AM (no late checkout).
+              </div>
+            )}
 
           {quoteInfo && (
             <div

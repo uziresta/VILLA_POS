@@ -93,6 +93,15 @@ export default function CalendarPage() {
           blk.end_date > isoDate
       );
 
+      const checkingOutToday = bookings.find(
+        (b) =>
+          b.rentable_unit_id === unit.id &&
+          b.check_out_date === isoDate
+      );
+      const isSameDayTurnover = Boolean(
+        checkingOutToday && booking && booking.check_in_date === isoDate
+      );
+
       if (block) {
         return {
           unit,
@@ -101,6 +110,7 @@ export default function CalendarPage() {
           note: block.notes || "Manual calendar block",
           block,
           booking: undefined,
+          isSameDayTurnover: false,
         };
       }
       if (booking) {
@@ -112,15 +122,19 @@ export default function CalendarPage() {
           note: booking.internal_notes || booking.special_requests || `Ref ${booking.booking_ref}`,
           booking,
           block: undefined,
+          isSameDayTurnover,
         };
       }
       return {
         unit,
         state: "available" as const,
         label: "Available",
-        note: "Open for booking",
+        note: checkingOutToday
+          ? `11:00 AM checkout (${checkingOutToday.booking_ref}) • Ready for 2:00 PM check-in`
+          : "Open for 2:00 PM check-in",
         booking: undefined,
         block: undefined,
+        isSameDayTurnover: false,
       };
     });
 
@@ -336,6 +350,11 @@ export default function CalendarPage() {
                   <Info className="mt-0.5 h-3.5 w-3.5 shrink-0 text-slate-400" />
                   <span>{item.note}</span>
                 </div>
+                {item.isSameDayTurnover && (
+                  <div className="mt-2 rounded-md border border-amber-200 bg-amber-50 px-2.5 py-1 text-[11px] font-semibold text-amber-800">
+                    Same-Day Turnover (11:00 AM → 2:00 PM • 3h cleaning • No late checkout)
+                  </div>
+                )}
                 {item.block && (
                   <button
                     onClick={() => handleDeleteBlock(item.block!.id)}

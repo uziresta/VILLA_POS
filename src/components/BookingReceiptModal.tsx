@@ -40,9 +40,9 @@ function buildFbSummaryText(booking: Booking): string {
   lines.push(
     `Property: ${propertyName}`,
     `Unit: ${unitName}`,
-    `Check-in: ${booking.check_in_date}`,
-    `Check-out: ${booking.check_out_date}`,
-    `Stay: ${booking.nights} night(s) • ${booking.guest_count} guest(s)`,
+    `Check-in: ${booking.check_in_date} (2:00 PM)`,
+    `Check-out: ${booking.check_out_date} (11:00 AM)`,
+    `Stay: ${booking.nights} night(s) • 22-Hour Stay • ${booking.guest_count} guest(s)`,
     "",
     "Price Breakdown (PHP):",
     `• Nights Subtotal (${booking.nights}n): ${formatPhp(booking.nights_subtotal_centavos)}`,
@@ -196,6 +196,7 @@ export function BookingReceiptModal({
                 <p className="mt-0.5 font-semibold text-slate-900">
                   {booking.check_in_date}
                 </p>
+                <p className="text-[11px] font-medium text-emerald-700">2:00 PM</p>
               </div>
               <div>
                 <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-400">
@@ -204,6 +205,7 @@ export function BookingReceiptModal({
                 <p className="mt-0.5 font-semibold text-slate-900">
                   {booking.check_out_date}
                 </p>
+                <p className="text-[11px] font-medium text-rose-700">11:00 AM</p>
               </div>
               <div>
                 <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-400">

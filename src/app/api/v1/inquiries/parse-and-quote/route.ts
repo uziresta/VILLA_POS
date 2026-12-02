@@ -53,6 +53,8 @@ function buildSuggestedReply(params: {
   }
   return `${greeting} Yes, ${params.propertyName} — ${params.unitName} is AVAILABLE for ${params.checkIn} to ${params.checkOut} (${params.quote.nights} night${params.quote.nights > 1 ? "s" : ""}, ${params.guestCount} pax)!
 
+Schedule: Check-in 2:00 PM • Check-out 11:00 AM next day (22-Hour Stay)
+
 Rate Breakdown:
 • Stay (${params.quote.nights}n): ${formatPhp(params.quote.nightsSubtotalCentavos)}${params.quote.cleaningFeeCentavos > 0 ? `\n• Cleaning Fee: ${formatPhp(params.quote.cleaningFeeCentavos)}` : ""}
 • Total: ${formatPhp(params.quote.totalAmountCentavos)}

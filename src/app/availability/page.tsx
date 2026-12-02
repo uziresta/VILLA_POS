@@ -109,7 +109,7 @@ export default function PublicAvailabilityPage() {
             <div>
               <h1 className="text-xl font-bold text-slate-900">{businessName}</h1>
               <p className="text-xs text-slate-500">
-                Live Availability Calendar • Message us on Facebook to book
+                22-Hour Stay (Check-in 2:00 PM • Check-out 11:00 AM) • Message us on Facebook to book
               </p>
             </div>
           </div>
@@ -215,7 +215,15 @@ export default function PublicAvailabilityPage() {
                 <input
                   type="date"
                   value={checkIn}
-                  onChange={(e) => setCheckIn(e.target.value)}
+                  onChange={(e) => {
+                    const nextIn = e.target.value;
+                    setCheckIn(nextIn);
+                    if (nextIn && (!checkOut || checkOut <= nextIn)) {
+                      const d = new Date(`${nextIn}T00:00:00Z`);
+                      d.setUTCDate(d.getUTCDate() + 1);
+                      setCheckOut(d.toISOString().slice(0, 10));
+                    }
+                  }}
                   className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
                 />
               </div>

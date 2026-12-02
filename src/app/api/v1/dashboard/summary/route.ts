@@ -37,6 +37,26 @@ export async function GET(request: NextRequest) {
       .reduce((s, p) => s + p.amount_centavos, 0);
     const monthlyExpenses = db.expenses.reduce((s, e) => s + e.amount_centavos, 0);
 
+    const checkInUnitsToday = new Set(
+      activeBookings
+        .filter((b) => b.check_in_date === today && (b.status === "confirmed" || b.status === "checked_in"))
+        .map((b) => b.rentable_unit_id)
+    );
+    const demoAlerts: Array<{ type: string; message: string; booking_id?: string }> = [];
+    for (const b of activeBookings) {
+      if (
+        b.check_out_date === today &&
+        (b.status === "confirmed" || b.status === "checked_in") &&
+        checkInUnitsToday.has(b.rentable_unit_id)
+      ) {
+        demoAlerts.push({
+          type: "same_day_turnover",
+          message: `Same-Day Turnover (11:00 AM → 2:00 PM, 3h cleaning window): ${b.property?.name ?? ""} ${b.rentable_unit?.name ?? ""} — No late check-out allowed.`,
+          booking_id: b.id,
+        });
+      }
+    }
+
     return ok({
       date: today,
       total_properties: db.properties.filter((p) => p.is_active).length,
@@ -54,7 +74,7 @@ export async function GET(request: NextRequest) {
       occupancy_rate_percent: totalUnits > 0 ? Math.round((occupied.size / totalUnits) * 1000) / 10 : 0,
       upcoming_reservations: activeBookings.filter((b) => b.check_in_date >= today).slice(0, 10),
       recent_activity: db.auditLogs.slice(0, 10),
-      alerts: [],
+      alerts: demoAlerts,
     });
   }
 
