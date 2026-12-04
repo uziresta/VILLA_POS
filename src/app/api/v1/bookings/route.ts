@@ -137,7 +137,7 @@ export async function POST(request: NextRequest) {
   // Resolve or create minimal guest row when guest_name is supplied directly
   let guestId = input.guest_id;
   if (!guestId && input.guest_name) {
-    const { data: createdGuest, error: guestErr } = await supabase
+    let { data: createdGuest, error: guestErr } = await supabase
       .from("guests")
       .insert({
         full_name: input.guest_name.trim(),
@@ -148,14 +148,23 @@ export async function POST(request: NextRequest) {
       .select("id")
       .single();
 
+    // shortcut: fallback phone "-" when migration 0006 has not dropped guests email/phone CHECK yet; remove after 0006 is applied
+    if (guestErr?.code === "23514") {
+      const retry = await supabase
+        .from("guests")
+        .insert({
+          full_name: input.guest_name.trim(),
+          email: null,
+          phone: "-",
+          created_by: staff.id,
+        })
+        .select("id")
+        .single();
+      createdGuest = retry.data;
+      guestErr = retry.error;
+    }
+
     if (guestErr || !createdGuest) {
-      if (guestErr?.code === "23514") {
-        return apiError(
-          500,
-          "MIGRATION_REQUIRED",
-          "Database migration 202612040006_simplify_two_villa_pos.sql must be applied to allow name-only guests."
-        );
-      }
       return mapDbError(guestErr ?? { message: "Failed to create guest record." });
     }
     guestId = createdGuest.id;

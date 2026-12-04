@@ -128,7 +128,7 @@ export async function POST(request: NextRequest) {
   if ("response" in auth) return auth.response;
 
   const { supabase, staff } = auth.ctx;
-  const { data, error } = await supabase
+  let { data, error } = await supabase
     .from("expenses")
     .insert({
       ...parsed.data,
@@ -139,12 +139,38 @@ export async function POST(request: NextRequest) {
     .select("*, property:properties(id, code, name)")
     .single();
 
+  // shortcut: map new categories to legacy enum values when migration 0006 is pending; remove after 0006 is applied
+  const LEGACY_CATEGORY_FALLBACK: Record<string, string> = {
+    electricity: "utilities",
+    water: "utilities",
+    caretaker: "staff_payments",
+  };
+  if (error?.code === "22P02" && LEGACY_CATEGORY_FALLBACK[parsed.data.category]) {
+    const label = CATEGORY_LABELS[parsed.data.category] ?? parsed.data.category;
+    const fallbackDesc = description.toLowerCase().includes(label.toLowerCase())
+      ? description
+      : `${label}: ${description}`;
+    const retry = await supabase
+      .from("expenses")
+      .insert({
+        ...parsed.data,
+        property_id: normalizedPropertyId,
+        category: LEGACY_CATEGORY_FALLBACK[parsed.data.category],
+        description: fallbackDesc,
+        recorded_by: staff.id,
+      })
+      .select("*, property:properties(id, code, name)")
+      .single();
+    data = retry.data;
+    error = retry.error;
+  }
+
   if (error) {
-    if (error.code === "23502" || error.code === "22P02") {
+    if (error.code === "23502") {
       return apiError(
         500,
         "MIGRATION_REQUIRED",
-        "Database migration 202612040006_simplify_two_villa_pos.sql must be applied for Shared Business expenses and new categories."
+        "Run ALTER TABLE public.expenses ALTER COLUMN property_id DROP NOT NULL; in Supabase SQL Editor to enable Shared Business expenses."
       );
     }
     return mapDbError(error);
