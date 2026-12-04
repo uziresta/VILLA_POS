@@ -3,7 +3,6 @@
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import {
-  Activity,
   ArrowUpRight,
   Building2,
   CalendarDays,
@@ -248,10 +247,9 @@ export default function DashboardPage() {
       {/* Today's FB Follow-Up Queue */}
       <FollowUpQueueCard items={data.follow_up_queue ?? []} />
 
-      {/* Main 12-col Split: Upcoming Stays (8) + Recent Activity (4) */}
-      <div className="grid items-start gap-6 lg:grid-cols-12">
-        <Card className="overflow-hidden lg:col-span-8">
-          <div className="flex items-center justify-between border-b border-zinc-200/80 px-5 py-3.5">
+      {/* Full-Width Upcoming Reservations */}
+      <Card className="overflow-hidden">
+        <div className="flex items-center justify-between border-b border-zinc-200/80 px-5 py-3.5">
             <div>
               <h2 className="text-sm font-semibold text-zinc-900">
                 Upcoming Reservations
@@ -332,46 +330,7 @@ export default function DashboardPage() {
               </table>
             </div>
           )}
-        </Card>
-
-        <Card className="overflow-hidden lg:col-span-4">
-          <div className="flex items-center justify-between border-b border-zinc-200/80 px-5 py-3.5">
-            <div className="flex items-center gap-2">
-              <Activity className="h-4 w-4 text-zinc-400" aria-hidden="true" />
-              <h2 className="text-sm font-semibold text-zinc-900">Recent Activity</h2>
-            </div>
-            <Link
-              href="/activity-log"
-              className="text-xs font-medium text-[#0F766E] hover:underline"
-            >
-              Audit log
-            </Link>
-          </div>
-          <div className="divide-y divide-zinc-100">
-            {(data.recent_activity ?? []).length === 0 ? (
-              <div className="px-5 py-8 text-center text-xs text-zinc-400">
-                No recent admin events yet.
-              </div>
-            ) : (
-              (data.recent_activity ?? []).slice(0, 6).map((item) => (
-                <div key={item.id} className="px-5 py-3">
-                  <div className="font-mono text-xs font-medium text-zinc-800">
-                    {item.action}
-                  </div>
-                  <div className="mt-0.5 flex items-center justify-between text-[11px] text-zinc-400">
-                    <span className="capitalize">
-                      {item.entity_type.replace("_", " ")}
-                    </span>
-                    <span>
-                      {new Date(item.created_at).toLocaleDateString("en-PH")}
-                    </span>
-                  </div>
-                </div>
-              ))
-            )}
-          </div>
-        </Card>
-      </div>
+      </Card>
     </div>
   );
 }

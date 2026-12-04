@@ -4,26 +4,19 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
-  BarChart3,
   Building2,
   CalendarDays,
-  ChevronDown,
-  ChevronRight,
   ClipboardList,
-  CreditCard,
   ExternalLink,
   LayoutDashboard,
   LogOut,
   Menu,
-  MessageSquareText,
   PanelLeftClose,
   PanelLeftOpen,
   Plus,
-  Receipt,
   Settings,
   Sparkles,
-  Users,
-  Wrench,
+  Wallet,
   X,
 } from "lucide-react";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
@@ -34,20 +27,12 @@ const PRIMARY_NAV = [
   { href: "/fb-intake", label: "FB Quick Quote", shortLabel: "FB Quote", icon: Sparkles },
   { href: "/calendar", label: "Calendar", shortLabel: "Calendar", icon: CalendarDays },
   { href: "/bookings", label: "Bookings", shortLabel: "Bookings", icon: ClipboardList },
-  { href: "/payments", label: "Payments", shortLabel: "Payments", icon: CreditCard },
+  { href: "/finances", label: "Finances", shortLabel: "Finances", icon: Wallet },
   { href: "/properties", label: "Gold & Green Villas", shortLabel: "Villas", icon: Building2 },
+  { href: "/settings", label: "Settings", shortLabel: "Settings", icon: Settings },
 ];
 
-const MORE_NAV = [
-  { href: "/expenses", label: "Expenses", icon: Receipt },
-  { href: "/reports", label: "Reports & NOI", icon: BarChart3 },
-  { href: "/operations", label: "Cleaning & Maint.", icon: Wrench },
-  { href: "/guests", label: "Guests", icon: Users },
-  { href: "/messages", label: "Templates", icon: MessageSquareText },
-  { href: "/settings", label: "Settings", icon: Settings },
-];
-
-const ALL_NAV = [...PRIMARY_NAV, ...MORE_NAV];
+const ALL_NAV = PRIMARY_NAV;
 
 export function AdminShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
@@ -57,17 +42,10 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
   const [collapsed, setCollapsed] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
-  const isOnMorePage = MORE_NAV.some((item) => pathname.startsWith(item.href));
-  const [moreOpen, setMoreOpen] = useState(isOnMorePage);
-
   const currentNav =
     ALL_NAV.find((item) =>
       item.href === "/" ? pathname === "/" : pathname.startsWith(item.href)
     ) ?? PRIMARY_NAV[0];
-
-  useEffect(() => {
-    if (isOnMorePage) setMoreOpen(true);
-  }, [isOnMorePage]);
 
   useEffect(() => {
     setMobileMenuOpen(false);
@@ -119,49 +97,6 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
               </Link>
             );
           })}
-        </div>
-
-        <div className="mt-4 border-t border-zinc-200/80 pt-3">
-          {!isCompact && (
-            <button
-              type="button"
-              onClick={() => setMoreOpen((v) => !v)}
-              aria-expanded={moreOpen}
-              className="mb-1 flex w-full items-center justify-between rounded-md px-2.5 py-1.5 text-[11px] font-semibold uppercase tracking-wider text-zinc-400 hover:text-zinc-600"
-            >
-              <span>Operations &amp; Admin</span>
-              {moreOpen ? (
-                <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
-              ) : (
-                <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
-              )}
-            </button>
-          )}
-          {(moreOpen || isCompact) && (
-            <div className="space-y-0.5">
-              {MORE_NAV.map(({ href, label, icon: Icon }) => {
-                const active = pathname.startsWith(href);
-                return (
-                  <Link
-                    key={href}
-                    href={href}
-                    title={isCompact ? label : undefined}
-                    onClick={() => setMobileMenuOpen(false)}
-                    className={`flex items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-[13px] font-medium transition ${
-                      isCompact ? "justify-center py-2" : ""
-                    } ${
-                      active
-                        ? "bg-zinc-900 text-white shadow-2xs"
-                        : "text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900"
-                    }`}
-                  >
-                    <Icon className="h-4 w-4 shrink-0" strokeWidth={1.75} aria-hidden="true" />
-                    {!isCompact && <span className="truncate">{label}</span>}
-                  </Link>
-                );
-              })}
-            </div>
-          )}
         </div>
       </>
     );

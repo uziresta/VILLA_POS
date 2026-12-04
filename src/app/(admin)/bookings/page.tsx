@@ -50,6 +50,9 @@ export default function BookingsPage() {
     guest_count: "10",
     discount_php: "0",
     deposit_php: "0",
+    paid_now_php: "",
+    paid_now_method: "gcash",
+    paid_now_ref: "",
     early_late_note: "",
     special_requests: "",
   });
@@ -192,12 +195,35 @@ export default function BookingsPage() {
       setError(json?.error?.message ?? "Failed to create booking");
       return;
     }
+
+    // 1-step optional downpayment logging right inside New Booking
+    const paidNowCentavos = form.paid_now_php.trim()
+      ? pesosToCentavos(form.paid_now_php)
+      : 0;
+    if (paidNowCentavos > 0 && json.data?.id) {
+      await fetch("/api/v1/payments", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          booking_id: json.data.id,
+          entry_type: "payment",
+          amount_centavos: paidNowCentavos,
+          payment_method: form.paid_now_method,
+          reference_number: form.paid_now_ref.trim() || null,
+          verification_status: "verified",
+          notes: "Initial downpayment recorded with booking",
+        }),
+      });
+    }
+
     setShowForm(false);
     setQuoteInfo(null);
     setForm((prev) => ({
       ...prev,
       new_guest_name: "",
       new_guest_phone: "",
+      paid_now_php: "",
+      paid_now_ref: "",
       early_late_note: "",
       special_requests: "",
     }));
@@ -461,9 +487,8 @@ export default function BookingsPage() {
             onChange={(e) => setForm({ ...form, status: e.target.value })}
             className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
           >
-            <option value="pending">Pending (Holds Dates)</option>
+            <option value="pending">Pending Hold (24h)</option>
             <option value="confirmed">Confirmed</option>
-            <option value="inquiry">Inquiry (No Lock)</option>
           </select>
           <input
             placeholder="Discount (PHP, optional)"
@@ -487,6 +512,41 @@ export default function BookingsPage() {
             <option value="walk_in">Source: Walk-in</option>
             <option value="phone">Source: Phone</option>
           </select>
+
+          {/* Optional 1-Step Downpayment Received Now */}
+          <div className="grid gap-3 rounded-xl border border-emerald-200 bg-emerald-50/50 p-3 sm:col-span-3 sm:grid-cols-3">
+            <div className="sm:col-span-3 text-xs font-semibold text-emerald-900">
+              Downpayment Received Now (Optional — log booking + payment in 1 step)
+            </div>
+            <input
+              placeholder="Amount Received (PHP, e.g. 5000)"
+              value={form.paid_now_php}
+              onChange={(e) =>
+                setForm({
+                  ...form,
+                  paid_now_php: e.target.value,
+                  ...(e.target.value.trim() ? { status: "confirmed" } : {}),
+                })
+              }
+              className="rounded-lg border border-emerald-200 bg-white px-3 py-2 text-sm"
+            />
+            <select
+              value={form.paid_now_method}
+              onChange={(e) => setForm({ ...form, paid_now_method: e.target.value })}
+              className="rounded-lg border border-emerald-200 bg-white px-3 py-2 text-sm"
+            >
+              <option value="gcash">GCash</option>
+              <option value="bank_transfer">Bank Transfer</option>
+              <option value="maya">Maya</option>
+              <option value="cash">Cash</option>
+            </select>
+            <input
+              placeholder="Ref # (optional)"
+              value={form.paid_now_ref}
+              onChange={(e) => setForm({ ...form, paid_now_ref: e.target.value })}
+              className="rounded-lg border border-emerald-200 bg-white px-3 py-2 text-sm"
+            />
+          </div>
 
           <input
             placeholder="Early Check-in / Late Check-out note (optional)"
@@ -634,22 +694,6 @@ export default function BookingsPage() {
                           className="rounded bg-emerald-600 px-2 py-1 text-xs font-medium text-white hover:bg-emerald-700"
                         >
                           Confirm
-                        </button>
-                      )}
-                      {b.status === "confirmed" && (
-                        <button
-                          onClick={() => transitionStatus(b.id, "checked_in")}
-                          className="rounded bg-sky-600 px-2 py-1 text-xs font-medium text-white hover:bg-sky-700"
-                        >
-                          Check-in
-                        </button>
-                      )}
-                      {b.status === "checked_in" && (
-                        <button
-                          onClick={() => transitionStatus(b.id, "checked_out")}
-                          className="rounded bg-indigo-600 px-2 py-1 text-xs font-medium text-white hover:bg-indigo-700"
-                        >
-                          Check-out
                         </button>
                       )}
                       {(b.status === "inquiry" ||
