@@ -12,6 +12,7 @@ const parseQuoteSchema = z.object({
   guest_count: z.number().int().min(1).max(100).nullable().optional(),
   discount_centavos: z.number().int().min(0).default(0),
   rentable_unit_id: z.string().uuid().nullable().optional(),
+  selected_tier_label: z.string().max(60).nullable().optional(),
   guest_name: z.string().max(150).nullable().optional(),
 });
 
@@ -21,7 +22,16 @@ interface UnitOption {
   property_name: string;
   unit_name: string;
   unit_code: string;
+  bedrooms: number;
   max_guests: number;
+  pricing_tiers: Array<{
+    label: string;
+    min_guests: number;
+    max_guests: number;
+    rooms_included?: number | null;
+    weekday_rate_centavos: number;
+    weekend_rate_centavos?: number | null;
+  }>;
   capacity_ok: boolean;
   available: boolean;
   conflicts_count: number;
@@ -39,6 +49,7 @@ function buildSuggestedReply(params: {
   available: boolean;
   capacityOk: boolean;
   maxGuests: number;
+  totalBedrooms: number;
   quote: ReturnType<typeof computeBookingQuote> | null;
   holdHours: number;
 }) {
@@ -52,11 +63,17 @@ function buildSuggestedReply(params: {
   if (!params.quote) {
     return `${greeting} Thank you for inquiring about ${params.propertyName} — ${params.unitName}! Please share your target check-in and check-out dates so we can send you an exact quote.`;
   }
+  const roomsText =
+    params.quote.roomsIncluded != null
+      ? params.quote.roomsIncluded < params.totalBedrooms
+        ? ` (${params.quote.roomsIncluded} of ${params.totalBedrooms} Rooms Open)`
+        : ` (All ${params.quote.roomsIncluded} Rooms Open)`
+      : "";
   return `${greeting} Yes, ${params.propertyName} — ${params.unitName} is AVAILABLE for ${params.checkIn} to ${params.checkOut} (${params.quote.nights} night${params.quote.nights > 1 ? "s" : ""}, ${params.guestCount} pax)!
 
 Schedule: Check-in 2:00 PM • Check-out 11:00 AM next day (22-Hour Stay)
 
-Rate Breakdown:${params.quote.appliedTierLabel ? `\n• Rate Tier: ${params.quote.appliedTierLabel}` : ""}
+Rate Breakdown:${params.quote.appliedTierLabel ? `\n• Package: ${params.quote.appliedTierLabel}${roomsText}` : roomsText ? `\n• Rooms Included:${roomsText}` : ""}
 • Stay (${params.quote.nights}n): ${formatPhp(params.quote.nightsSubtotalCentavos)}${params.quote.extraGuestFeeCentavos > 0 ? `\n• Extra Pax Fee: ${formatPhp(params.quote.extraGuestFeeCentavos)}` : ""}${params.quote.cleaningFeeCentavos > 0 ? `\n• Cleaning Fee: ${formatPhp(params.quote.cleaningFeeCentavos)}` : ""}${params.quote.discountCentavos > 0 ? `\n• Discount: -${formatPhp(params.quote.discountCentavos)}` : ""}
 • Total: ${formatPhp(params.quote.totalAmountCentavos)}
 
@@ -109,6 +126,8 @@ export async function POST(request: NextRequest) {
             extraGuestFeePerNightCentavos: u.extra_guest_fee_centavos,
             guestCount,
             pricingTiers: u.pricing_tiers,
+            selectedTierLabel:
+              input.rentable_unit_id === u.id ? input.selected_tier_label : null,
             discountCentavos: input.discount_centavos,
           })
         : null;
@@ -119,7 +138,9 @@ export async function POST(request: NextRequest) {
         property_name: propName,
         unit_name: u.name,
         unit_code: u.code,
+        bedrooms: u.bedrooms,
         max_guests: u.max_guests,
+        pricing_tiers: u.pricing_tiers ?? [],
         capacity_ok: capacityOk,
         available,
         conflicts_count: conflicts.length,
@@ -134,6 +155,7 @@ export async function POST(request: NextRequest) {
           available,
           capacityOk,
           maxGuests: u.max_guests,
+          totalBedrooms: u.bedrooms,
           quote,
           holdHours,
         }),
@@ -224,6 +246,8 @@ export async function POST(request: NextRequest) {
           extraGuestFeePerNightCentavos: u.extra_guest_fee_centavos,
           guestCount,
           pricingTiers: u.pricing_tiers,
+          selectedTierLabel:
+            input.rentable_unit_id === u.id ? input.selected_tier_label : null,
           discountCentavos: input.discount_centavos,
         })
       : null;
@@ -234,7 +258,9 @@ export async function POST(request: NextRequest) {
       property_name: propName,
       unit_name: u.name,
       unit_code: u.code,
+      bedrooms: u.bedrooms,
       max_guests: u.max_guests,
+      pricing_tiers: u.pricing_tiers ?? [],
       capacity_ok: capacityOk,
       available,
       conflicts_count: conflicts,
@@ -249,6 +275,7 @@ export async function POST(request: NextRequest) {
         available,
         capacityOk,
         maxGuests: u.max_guests,
+        totalBedrooms: u.bedrooms,
         quote,
         holdHours,
       }),

@@ -83,6 +83,7 @@ export interface PaxPricingTier {
   label: string;
   min_guests: number;
   max_guests: number;
+  rooms_included?: number | null;
   weekday_rate_centavos: number;
   weekend_rate_centavos?: number | null;
 }

@@ -20,7 +20,16 @@ interface UnitQuoteOption {
   property_name: string;
   unit_name: string;
   unit_code: string;
+  bedrooms: number;
   max_guests: number;
+  pricing_tiers: Array<{
+    label: string;
+    min_guests: number;
+    max_guests: number;
+    rooms_included?: number | null;
+    weekday_rate_centavos: number;
+    weekend_rate_centavos?: number | null;
+  }>;
   capacity_ok: boolean;
   available: boolean;
   conflicts_count: number;
@@ -28,6 +37,7 @@ interface UnitQuoteOption {
     nights: number;
     peakNights?: number;
     appliedTierLabel?: string | null;
+    roomsIncluded?: number | null;
     nightsSubtotalCentavos: number;
     cleaningFeeCentavos: number;
     totalAmountCentavos: number;
@@ -56,6 +66,7 @@ export default function FbIntakePage() {
   const [warnings, setWarnings] = useState<string[]>([]);
   const [options, setOptions] = useState<UnitQuoteOption[]>([]);
   const [selectedUnitId, setSelectedUnitId] = useState<string>("");
+  const [selectedTierLabel, setSelectedTierLabel] = useState<string>("");
   const [replyText, setReplyText] = useState("");
   const [copied, setCopied] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -78,6 +89,7 @@ export default function FbIntakePage() {
               guest_count: Number(guestCount) || 10,
               discount_centavos: pesosToCentavos(discountPhp || "0"),
               rentable_unit_id: selectedUnitId || null,
+              selected_tier_label: selectedTierLabel || null,
             };
 
         const res = await fetch("/api/v1/inquiries/parse-and-quote", {
@@ -115,20 +127,21 @@ export default function FbIntakePage() {
         setLoading(false);
       }
     },
-    [rawText, guestName, checkIn, checkOut, guestCount, discountPhp, selectedUnitId]
+    [rawText, guestName, checkIn, checkOut, guestCount, discountPhp, selectedUnitId, selectedTierLabel]
   );
 
-  // Auto-calculate immediately when dates, pax, or discount change
+  // Auto-calculate immediately when dates, pax, discount, or room package change
   useEffect(() => {
     if (!checkIn || !checkOut || checkOut <= checkIn) return;
     const t = setTimeout(() => {
       runQuote();
     }, 250);
     return () => clearTimeout(t);
-  }, [checkIn, checkOut, guestCount, discountPhp, guestName]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [checkIn, checkOut, guestCount, discountPhp, guestName, selectedTierLabel]); // eslint-disable-line react-hooks/exhaustive-deps
 
   function selectUnit(opt: UnitQuoteOption) {
     setSelectedUnitId(opt.unit_id);
+    setSelectedTierLabel("");
     setReplyText(opt.suggested_reply);
     setCopied(false);
   }
@@ -188,6 +201,7 @@ export default function FbIntakePage() {
           check_out_date: checkOut,
           guest_count: Number(guestCount) || 10,
           discount_centavos: pesosToCentavos(discountPhp || "0"),
+          selected_tier_label: selectedTierLabel || null,
           special_requests: rawText.trim()
             ? `FB Inquiry: ${rawText.trim().slice(0, 300)}`
             : null,
@@ -365,6 +379,9 @@ export default function FbIntakePage() {
                         <div className="mt-0.5 text-xs text-zinc-500">
                           Max {opt.max_guests} pax
                           {opt.quote?.appliedTierLabel ? ` • ${opt.quote.appliedTierLabel}` : ""}
+                          {opt.quote?.roomsIncluded != null
+                            ? ` (${opt.quote.roomsIncluded} of ${opt.bedrooms} Rooms Open)`
+                            : ""}
                           {opt.quote?.peakNights ? ` • ${opt.quote.peakNights} Peak Night(s)` : ""}
                         </div>
                       </div>
@@ -389,6 +406,47 @@ export default function FbIntakePage() {
                   </button>
                 );
               })}
+
+              {/* Optional Room Package Override for the selected villa */}
+              {(() => {
+                const activeOpt = options.find((o) => o.unit_id === selectedUnitId);
+                if (!activeOpt || activeOpt.pricing_tiers.length === 0) return null;
+                return (
+                  <div className="rounded-xl border border-zinc-200 bg-zinc-50 p-3.5 space-y-2">
+                    <div className="text-[11px] font-semibold uppercase tracking-wider text-zinc-500">
+                      Room Package ({activeOpt.unit_name})
+                    </div>
+                    <div className="flex flex-wrap gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => setSelectedTierLabel("")}
+                        className={`rounded-full px-3 py-1 text-xs font-medium transition ${
+                          selectedTierLabel === ""
+                            ? "bg-zinc-900 text-white"
+                            : "border border-zinc-200 bg-white text-zinc-600 hover:bg-zinc-100"
+                        }`}
+                      >
+                        Auto (by pax)
+                      </button>
+                      {activeOpt.pricing_tiers.map((t) => (
+                        <button
+                          key={t.label}
+                          type="button"
+                          onClick={() => setSelectedTierLabel(t.label)}
+                          className={`rounded-full px-3 py-1 text-xs font-medium transition ${
+                            selectedTierLabel === t.label
+                              ? "bg-[#0F766E] text-white"
+                              : "border border-zinc-200 bg-white text-zinc-700 hover:bg-zinc-100"
+                          }`}
+                        >
+                          {t.label}
+                          {t.rooms_included ? ` · ${t.rooms_included} Rooms` : ""}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                );
+              })()}
             </div>
           )}
         </div>

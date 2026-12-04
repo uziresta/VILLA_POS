@@ -139,9 +139,20 @@ export async function POST(request: NextRequest) {
     extraGuestFeePerNightCentavos: unit.extra_guest_fee_centavos,
     guestCount: input.guest_count,
     pricingTiers: unit.pricing_tiers,
+    selectedTierLabel: input.selected_tier_label,
     discountCentavos: input.discount_centavos,
     taxCentavos: input.tax_centavos,
   });
+
+  const roomAccessNote =
+    quote.roomsIncluded != null
+      ? quote.roomsIncluded < unit.bedrooms
+        ? `Rooms Open: ${quote.roomsIncluded} of ${unit.bedrooms} Bedrooms`
+        : `Rooms Open: All ${quote.roomsIncluded} Bedrooms`
+      : null;
+  const combinedSpecialRequests = [roomAccessNote, input.special_requests]
+    .filter(Boolean)
+    .join(" | ") || null;
 
   // Compute pending hold expiration if status === 'pending'
   let holdExpiresAt: string | null = null;
@@ -174,7 +185,7 @@ export async function POST(request: NextRequest) {
       deposit_required_centavos: input.deposit_required_centavos,
       payment_deadline: input.payment_deadline ?? null,
       hold_expires_at: holdExpiresAt,
-      special_requests: input.special_requests ?? null,
+      special_requests: combinedSpecialRequests,
       internal_notes: input.internal_notes ?? null,
       idempotency_key: idempotencyKey,
       created_by: staff.id,

@@ -28,6 +28,7 @@ export const paxPricingTierSchema = z
     label: z.string().trim().min(1).max(60),
     min_guests: z.number().int().min(1).max(200),
     max_guests: z.number().int().min(1).max(200),
+    rooms_included: z.number().int().min(1).max(50).nullable().optional(),
     weekday_rate_centavos: nonNegInt,
     weekend_rate_centavos: nonNegInt.nullable().optional(),
   })
@@ -110,6 +111,7 @@ export const createBookingSchema = z
     deposit_required_centavos: nonNegInt.default(0),
     payment_deadline: z.string().datetime().nullable().optional(),
     hold_hours: z.number().int().min(1).max(168).optional(),
+    selected_tier_label: z.string().trim().max(60).nullable().optional(),
     special_requests: z.string().trim().max(1000).nullable().optional(),
     internal_notes: z.string().trim().max(2000).nullable().optional(),
   })

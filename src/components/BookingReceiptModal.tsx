@@ -69,7 +69,11 @@ function buildFbSummaryText(booking: Booking): string {
     );
   }
 
-  lines.push("", "Thank you for booking with VILLA_POS!");
+  if (booking.special_requests) {
+    lines.push("", `Package / Notes: ${booking.special_requests}`);
+  }
+
+  lines.push("", "Thank you for booking with Gold & Green Villas!");
 
   return lines.join("\n");
 }

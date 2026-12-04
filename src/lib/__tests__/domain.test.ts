@@ -108,6 +108,35 @@ describe("Money & PHP Centavo Pricing", () => {
     expect(q.totalAmountCentavos).toBe(6000000);
   });
 
+  it("supports lock-off rooms_included and manual room-package tier override", () => {
+    const tiers = [
+      { label: "Up to 10 pax", min_guests: 1, max_guests: 10, rooms_included: 3, weekday_rate_centavos: 1000000, weekend_rate_centavos: 1300000 },
+      { label: "All 5 Rooms", min_guests: 11, max_guests: 20, rooms_included: 5, weekday_rate_centavos: 1600000, weekend_rate_centavos: 1900000 },
+    ];
+    // 6 guests auto-selects 3-room package
+    const autoQuote = computeBookingQuote({
+      checkInDate: "2026-12-03",
+      checkOutDate: "2026-12-04",
+      baseNightlyRateCentavos: 1000000,
+      guestCount: 6,
+      pricingTiers: tiers,
+    });
+    expect(autoQuote.roomsIncluded).toBe(3);
+    expect(autoQuote.totalAmountCentavos).toBe(1000000);
+
+    // 6 guests manually upgrading to "All 5 Rooms"
+    const upgradeQuote = computeBookingQuote({
+      checkInDate: "2026-12-03",
+      checkOutDate: "2026-12-04",
+      baseNightlyRateCentavos: 1000000,
+      guestCount: 6,
+      pricingTiers: tiers,
+      selectedTierLabel: "All 5 Rooms",
+    });
+    expect(upgradeQuote.roomsIncluded).toBe(5);
+    expect(upgradeQuote.totalAmountCentavos).toBe(1600000);
+  });
+
   it("derives payment statuses strictly from verified ledger rows", () => {
     const unpaid = derivePaymentStatus({
       totalAmountCentavos: 1000000,

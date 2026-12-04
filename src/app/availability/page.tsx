@@ -115,9 +115,9 @@ export default function PublicAvailabilityPage() {
         ? selectedUnit.pricing_tiers
             .map(
               (t) =>
-                `• ${t.label}: ${formatPhp(t.weekday_rate_centavos)}${
+                `• ${t.label}${t.rooms_included ? ` (${t.rooms_included} Rooms)` : ""}: ${formatPhp(t.weekday_rate_centavos)}${
                   t.weekend_rate_centavos
-                    ? ` (Fri–Sat ${formatPhp(t.weekend_rate_centavos)})`
+                    ? ` (Fri–Sun ${formatPhp(t.weekend_rate_centavos)})`
                     : ""
                 }`
             )
@@ -350,6 +350,11 @@ export default function PublicAvailabilityPage() {
                   {selectedUnit.pricing_tiers.slice(0, 3).map((t, i) => (
                     <div key={i} className="px-2">
                       <div className="text-[11px] font-semibold text-stone-500">{t.label}</div>
+                      {t.rooms_included != null && (
+                        <div className="text-[10px] font-medium text-[#0F766E]">
+                          {t.rooms_included} Rooms Open
+                        </div>
+                      )}
                       <div className="tabular-nums mt-0.5 text-sm font-bold text-[#1C1917]">
                         {formatPhp(t.weekday_rate_centavos)}
                       </div>

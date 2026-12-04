@@ -48,6 +48,7 @@ export default function BookingsPage() {
     check_in_date: "",
     check_out_date: "",
     guest_count: "10",
+    selected_tier_label: "",
     discount_php: "0",
     deposit_php: "0",
     paid_now_php: "",
@@ -184,6 +185,7 @@ export default function BookingsPage() {
         check_in_date: form.check_in_date,
         check_out_date: form.check_out_date,
         guest_count: Number(form.guest_count),
+        selected_tier_label: form.selected_tier_label || null,
         discount_centavos: pesosToCentavos(form.discount_php || "0"),
         deposit_required_centavos: pesosToCentavos(form.deposit_php || "0"),
         special_requests:
@@ -490,6 +492,28 @@ export default function BookingsPage() {
             <option value="pending">Pending Hold (24h)</option>
             <option value="confirmed">Confirmed</option>
           </select>
+          {(() => {
+            const chosenUnit = allUnits.find((u) => u.id === form.rentable_unit_id);
+            const tiers = chosenUnit?.pricing_tiers ?? [];
+            if (tiers.length === 0) return null;
+            return (
+              <select
+                value={form.selected_tier_label}
+                onChange={(e) =>
+                  setForm({ ...form, selected_tier_label: e.target.value })
+                }
+                className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
+              >
+                <option value="">Room Package: Auto (by pax)</option>
+                {tiers.map((t) => (
+                  <option key={t.label} value={t.label}>
+                    {t.label}
+                    {t.rooms_included ? ` (${t.rooms_included} Rooms Open)` : ""}
+                  </option>
+                ))}
+              </select>
+            );
+          })()}
           <input
             placeholder="Discount (PHP, optional)"
             value={form.discount_php}

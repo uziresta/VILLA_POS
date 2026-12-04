@@ -155,9 +155,9 @@ function createInitialDemoDb(): DemoDb {
         security_deposit_centavos: 300000,
         extra_guest_fee_centavos: 50000,
         pricing_tiers: [
-          { label: "Up to 10 pax", min_guests: 1, max_guests: 10, weekday_rate_centavos: 1200000, weekend_rate_centavos: 1500000 },
-          { label: "11–15 pax", min_guests: 11, max_guests: 15, weekday_rate_centavos: 1500000, weekend_rate_centavos: 1800000 },
-          { label: "16–20 pax", min_guests: 16, max_guests: 20, weekday_rate_centavos: 1800000, weekend_rate_centavos: 2200000 },
+          { label: "Up to 10 pax", min_guests: 1, max_guests: 10, rooms_included: 3, weekday_rate_centavos: 1200000, weekend_rate_centavos: 1500000 },
+          { label: "11–15 pax", min_guests: 11, max_guests: 15, rooms_included: 4, weekday_rate_centavos: 1500000, weekend_rate_centavos: 1800000 },
+          { label: "16–20 pax", min_guests: 16, max_guests: 20, rooms_included: 6, weekday_rate_centavos: 1800000, weekend_rate_centavos: 2200000 },
         ],
         is_active: true,
         archived_at: null,
@@ -183,9 +183,9 @@ function createInitialDemoDb(): DemoDb {
         security_deposit_centavos: 300000,
         extra_guest_fee_centavos: 50000,
         pricing_tiers: [
-          { label: "Up to 10 pax", min_guests: 1, max_guests: 10, weekday_rate_centavos: 1000000, weekend_rate_centavos: 1300000 },
-          { label: "11–15 pax", min_guests: 11, max_guests: 15, weekday_rate_centavos: 1300000, weekend_rate_centavos: 1600000 },
-          { label: "16–20 pax", min_guests: 16, max_guests: 20, weekday_rate_centavos: 1600000, weekend_rate_centavos: 1900000 },
+          { label: "Up to 10 pax", min_guests: 1, max_guests: 10, rooms_included: 3, weekday_rate_centavos: 1000000, weekend_rate_centavos: 1300000 },
+          { label: "11–15 pax", min_guests: 11, max_guests: 15, rooms_included: 4, weekday_rate_centavos: 1300000, weekend_rate_centavos: 1600000 },
+          { label: "16–20 pax", min_guests: 16, max_guests: 20, rooms_included: 5, weekday_rate_centavos: 1600000, weekend_rate_centavos: 1900000 },
         ],
         is_active: true,
         archived_at: null,
@@ -542,6 +542,7 @@ export function demoCreateBooking(
     deposit_required_centavos: number;
     payment_deadline?: string | null;
     hold_hours?: number;
+    selected_tier_label?: string | null;
     special_requests?: string | null;
     internal_notes?: string | null;
   }
@@ -587,6 +588,7 @@ export function demoCreateBooking(
     extraGuestFeePerNightCentavos: unit.extra_guest_fee_centavos,
     guestCount: input.guest_count,
     pricingTiers: unit.pricing_tiers,
+    selectedTierLabel: input.selected_tier_label,
     discountCentavos: input.discount_centavos,
     taxCentavos: input.tax_centavos,
   });

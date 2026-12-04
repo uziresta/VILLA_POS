@@ -24,6 +24,7 @@ interface TierDraft {
   label: string;
   min_guests: string;
   max_guests: string;
+  rooms_included: string;
   weekday_php: string;
   weekend_php: string;
 }
@@ -114,6 +115,8 @@ export default function PropertiesPage() {
         label: t.label,
         min_guests: String(t.min_guests),
         max_guests: String(t.max_guests),
+        rooms_included:
+          t.rooms_included != null ? String(t.rooms_included) : "",
         weekday_php: String(t.weekday_rate_centavos / 100),
         weekend_php:
           t.weekend_rate_centavos != null
@@ -134,6 +137,7 @@ export default function PropertiesPage() {
         label: `${nextMin}–${nextMax} pax`,
         min_guests: String(nextMin),
         max_guests: String(nextMax),
+        rooms_included: editForm.bedrooms || "",
         weekday_php: editForm.base_rate_php || "12000",
         weekend_php: editForm.weekend_rate_php || "",
       },
@@ -150,6 +154,7 @@ export default function PropertiesPage() {
         label: t.label.trim() || `${t.min_guests}-${t.max_guests} pax`,
         min_guests: Number(t.min_guests),
         max_guests: Number(t.max_guests),
+        rooms_included: t.rooms_included.trim() ? Number(t.rooms_included) : null,
         weekday_rate_centavos: pesosToCentavos(t.weekday_php),
         weekend_rate_centavos: t.weekend_php ? pesosToCentavos(t.weekend_php) : null,
       }));
@@ -524,6 +529,15 @@ export default function PropertiesPage() {
                 </p>
               ) : (
                 <div className="space-y-2">
+                  <div className="grid grid-cols-12 gap-2 px-1 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                    <span className="col-span-3">Package Label</span>
+                    <span className="col-span-1">Min</span>
+                    <span className="col-span-1">Max</span>
+                    <span className="col-span-2">Rooms Open</span>
+                    <span className="col-span-2">Mon–Thu ₱</span>
+                    <span className="col-span-2">Fri–Sun ₱</span>
+                    <span className="col-span-1" />
+                  </div>
                   {editTiers.map((tier, idx) => (
                     <div key={idx} className="grid grid-cols-12 items-center gap-2">
                       <input
@@ -546,7 +560,7 @@ export default function PropertiesPage() {
                           next[idx] = { ...tier, min_guests: e.target.value };
                           setEditTiers(next);
                         }}
-                        className="col-span-2 rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-xs"
+                        className="col-span-1 rounded-lg border border-slate-300 bg-white px-1.5 py-1.5 text-xs"
                       />
                       <input
                         type="number"
@@ -556,6 +570,19 @@ export default function PropertiesPage() {
                         onChange={(e) => {
                           const next = [...editTiers];
                           next[idx] = { ...tier, max_guests: e.target.value };
+                          setEditTiers(next);
+                        }}
+                        className="col-span-1 rounded-lg border border-slate-300 bg-white px-1.5 py-1.5 text-xs"
+                      />
+                      <input
+                        type="number"
+                        min={1}
+                        max={50}
+                        placeholder="e.g. 3"
+                        value={tier.rooms_included}
+                        onChange={(e) => {
+                          const next = [...editTiers];
+                          next[idx] = { ...tier, rooms_included: e.target.value };
                           setEditTiers(next);
                         }}
                         className="col-span-2 rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-xs"
@@ -797,7 +824,9 @@ export default function PropertiesPage() {
                       {(primaryUnit.pricing_tiers ?? []).map((t, i) => (
                         <div key={i} className="flex items-center justify-between text-slate-700">
                           <span>
-                            {t.label} ({t.min_guests}–{t.max_guests} pax)
+                            {t.label}
+                            {t.rooms_included ? ` · ${t.rooms_included} Rooms` : ""}
+                            {` (${t.min_guests}–${t.max_guests} pax)`}
                           </span>
                           <span className="font-semibold text-emerald-700">
                             Mon–Thu {formatPhp(t.weekday_rate_centavos)}

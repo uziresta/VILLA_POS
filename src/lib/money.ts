@@ -46,6 +46,7 @@ export interface PricingQuoteInput {
   extraGuestFeePerNightCentavos?: number;
   guestCount?: number;
   pricingTiers?: PaxPricingTier[];
+  selectedTierLabel?: string | null;
   discountCentavos?: number;
   taxCentavos?: number;
 }
@@ -54,6 +55,7 @@ export interface PricingQuote {
   nights: number;
   peakNights?: number;
   appliedTierLabel: string | null;
+  roomsIncluded?: number | null;
   nightlyRateSnapshotCentavos: number;
   nightsSubtotalCentavos: number;
   cleaningFeeCentavos: number;
@@ -68,9 +70,23 @@ export interface PricingQuote {
  */
 export function resolvePaxTier(
   pricingTiers: PaxPricingTier[] | undefined,
-  guestCount: number | undefined
+  guestCount: number | undefined,
+  selectedTierLabel?: string | null
 ): { tier: PaxPricingTier | null; excessGuests: number } {
-  if (!pricingTiers || pricingTiers.length === 0 || !guestCount || guestCount <= 0) {
+  if (!pricingTiers || pricingTiers.length === 0) {
+    return { tier: null, excessGuests: 0 };
+  }
+  if (selectedTierLabel) {
+    const manual = pricingTiers.find((t) => t.label === selectedTierLabel);
+    if (manual) {
+      const excess =
+        guestCount && guestCount > manual.max_guests
+          ? guestCount - manual.max_guests
+          : 0;
+      return { tier: manual, excessGuests: excess };
+    }
+  }
+  if (!guestCount || guestCount <= 0) {
     return { tier: null, excessGuests: 0 };
   }
   const sorted = [...pricingTiers].sort((a, b) => a.max_guests - b.max_guests);
@@ -104,7 +120,11 @@ export function computeBookingQuote(input: PricingQuoteInput): PricingQuote {
     throw new Error("check_out_date must be after check_in_date");
   }
 
-  const { tier, excessGuests } = resolvePaxTier(input.pricingTiers, input.guestCount);
+  const { tier, excessGuests } = resolvePaxTier(
+    input.pricingTiers,
+    input.guestCount,
+    input.selectedTierLabel
+  );
   const weekdayRate = tier ? tier.weekday_rate_centavos : input.baseNightlyRateCentavos;
   const weekendRate = tier
     ? tier.weekend_rate_centavos ?? tier.weekday_rate_centavos
@@ -151,6 +171,7 @@ export function computeBookingQuote(input: PricingQuoteInput): PricingQuote {
         ? `${tier.label} + ${excessGuests} extra pax`
         : tier.label
       : null,
+    roomsIncluded: tier?.rooms_included ?? null,
     nightlyRateSnapshotCentavos: avgNightly,
     nightsSubtotalCentavos: nightsSubtotal,
     cleaningFeeCentavos: cleaning,
