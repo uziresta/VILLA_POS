@@ -1,11 +1,12 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Save } from "lucide-react";
-import type { SystemSettings } from "@/lib/types";
+import { CalendarDays, Plus, Save, Trash2 } from "lucide-react";
+import type { PeakDateRange, SystemSettings } from "@/lib/types";
 
 export default function SettingsPage() {
   const [settings, setSettings] = useState<SystemSettings | null>(null);
+  const [peakDates, setPeakDates] = useState<PeakDateRange[]>([]);
   const [saved, setSaved] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -15,15 +16,31 @@ export default function SettingsPage() {
         const json = await res.json();
         if (!res.ok) throw new Error(json?.error?.message ?? "Failed to load settings");
         setSettings(json.data);
+        setPeakDates(Array.isArray(json.data?.peak_dates) ? json.data.peak_dates : []);
       })
       .catch((err) => setError(err instanceof Error ? err.message : "Error"));
   }, []);
+
+  function addPeakRange() {
+    const today = new Date().toISOString().slice(0, 10);
+    setPeakDates([
+      ...peakDates,
+      { label: "Holiday / Peak", start_date: today, end_date: today },
+    ]);
+  }
 
   async function handleSave(e: React.FormEvent) {
     e.preventDefault();
     if (!settings) return;
     setSaved(false);
     setError(null);
+    const cleanedPeaks = peakDates
+      .filter((p) => p.start_date && p.end_date)
+      .map((p) => ({
+        label: p.label.trim() || "Peak Date",
+        start_date: p.start_date,
+        end_date: p.end_date < p.start_date ? p.start_date : p.end_date,
+      }));
     const res = await fetch("/api/v1/settings", {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
@@ -34,6 +51,7 @@ export default function SettingsPage() {
         default_hold_hours: Number(settings.default_hold_hours),
         booking_ref_prefix: settings.booking_ref_prefix,
         default_cancellation_policy: settings.default_cancellation_policy || null,
+        peak_dates: cleanedPeaks,
       }),
     });
     const json = await res.json();
@@ -42,6 +60,7 @@ export default function SettingsPage() {
       return;
     }
     setSettings(json.data);
+    setPeakDates(Array.isArray(json.data?.peak_dates) ? json.data.peak_dates : cleanedPeaks);
     setSaved(true);
   }
 
@@ -137,6 +156,81 @@ export default function SettingsPage() {
             className="w-full rounded-lg border border-slate-300 p-3 text-sm"
           />
         </div>
+
+        {/* Peak / Holiday Date Ranges */}
+        <div className="space-y-3 rounded-xl border border-slate-200 bg-slate-50 p-4">
+          <div className="flex items-center justify-between gap-2">
+            <div>
+              <div className="flex items-center gap-1.5 text-sm font-semibold text-slate-900">
+                <CalendarDays className="h-4 w-4 text-amber-700" />
+                Holiday / Peak Dates
+              </div>
+              <p className="text-xs text-slate-500">
+                Dates in these ranges automatically use each villa&apos;s Holiday / Peak Rate (if set).
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={addPeakRange}
+              className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700"
+            >
+              <Plus className="h-3.5 w-3.5" /> Add Peak Dates
+            </button>
+          </div>
+
+          {peakDates.length === 0 ? (
+            <p className="text-xs text-slate-400">
+              No peak dates configured yet (e.g., Christmas Week, New Year, Holy Week).
+            </p>
+          ) : (
+            <div className="space-y-2">
+              {peakDates.map((range, idx) => (
+                <div key={idx} className="grid grid-cols-12 items-center gap-2">
+                  <input
+                    placeholder="Label (e.g. Christmas)"
+                    value={range.label}
+                    onChange={(e) => {
+                      const next = [...peakDates];
+                      next[idx] = { ...range, label: e.target.value };
+                      setPeakDates(next);
+                    }}
+                    className="col-span-4 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs"
+                  />
+                  <input
+                    type="date"
+                    value={range.start_date}
+                    onChange={(e) => {
+                      const next = [...peakDates];
+                      next[idx] = { ...range, start_date: e.target.value };
+                      setPeakDates(next);
+                    }}
+                    className="col-span-3 rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-xs"
+                  />
+                  <span className="col-span-1 text-center text-xs text-slate-400">to</span>
+                  <input
+                    type="date"
+                    value={range.end_date}
+                    onChange={(e) => {
+                      const next = [...peakDates];
+                      next[idx] = { ...range, end_date: e.target.value };
+                      setPeakDates(next);
+                    }}
+                    className="col-span-3 rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-xs"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setPeakDates(peakDates.filter((_, i) => i !== idx))}
+                    className="col-span-1 flex justify-center rounded p-1 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
+                    aria-label="Remove peak date range"
+                  >
+                    <Trash2 className="h-4 w-4" />
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+
         <div className="flex items-center gap-3">
           <button
             type="submit"

@@ -103,6 +103,8 @@ export async function POST(request: NextRequest) {
             checkOutDate: checkOut!,
             baseNightlyRateCentavos: u.base_nightly_rate_centavos,
             weekendNightlyRateCentavos: u.weekend_nightly_rate_centavos,
+            holidayNightlyRateCentavos: u.holiday_nightly_rate_centavos,
+            peakDates: db.settings.peak_dates ?? [],
             cleaningFeeCentavos: u.cleaning_fee_centavos,
             extraGuestFeePerNightCentavos: u.extra_guest_fee_centavos,
             guestCount,
@@ -162,11 +164,12 @@ export async function POST(request: NextRequest) {
       .from("rentable_units")
       .select("*, property:properties(id, name)")
       .eq("is_active", true),
-    supabase.from("system_settings").select("default_hold_hours").eq("id", 1).maybeSingle(),
+    supabase.from("system_settings").select("*").eq("id", 1).maybeSingle(),
   ]);
 
   const activeUnits = unitsRes.data ?? [];
   const holdHours = settingsRes.data?.default_hold_hours ?? 24;
+  const peakDates = Array.isArray(settingsRes.data?.peak_dates) ? settingsRes.data.peak_dates : [];
   const candidates = activeUnits.map((u) => {
     const prop = Array.isArray(u.property) ? u.property[0] : u.property;
     return { id: u.id, name: u.name, code: u.code, propertyName: prop?.name ?? "Property" };
@@ -215,6 +218,8 @@ export async function POST(request: NextRequest) {
           checkOutDate: checkOut!,
           baseNightlyRateCentavos: u.base_nightly_rate_centavos,
           weekendNightlyRateCentavos: u.weekend_nightly_rate_centavos,
+          holidayNightlyRateCentavos: u.holiday_nightly_rate_centavos,
+          peakDates,
           cleaningFeeCentavos: u.cleaning_fee_centavos,
           extraGuestFeePerNightCentavos: u.extra_guest_fee_centavos,
           guestCount,

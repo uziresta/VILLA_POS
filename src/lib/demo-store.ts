@@ -343,6 +343,7 @@ function createDefaultPhase2Data(now: string, ownerId: string, prop1Id: string, 
     default_hold_hours: 24,
     booking_ref_prefix: "VPOS",
     default_cancellation_policy: "Free cancellation up to 7 days before check-in. Deposit non-refundable within 7 days.",
+    peak_dates: [],
     updated_at: now,
   };
 
@@ -580,6 +581,8 @@ export function demoCreateBooking(
     checkOutDate: input.check_out_date,
     baseNightlyRateCentavos: unit.base_nightly_rate_centavos,
     weekendNightlyRateCentavos: unit.weekend_nightly_rate_centavos,
+    holidayNightlyRateCentavos: unit.holiday_nightly_rate_centavos,
+    peakDates: db.settings.peak_dates ?? [],
     cleaningFeeCentavos: unit.cleaning_fee_centavos,
     extraGuestFeePerNightCentavos: unit.extra_guest_fee_centavos,
     guestCount: input.guest_count,

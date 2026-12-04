@@ -9,7 +9,7 @@ import {
   Copy,
 } from "lucide-react";
 import { computeBookingQuote, formatPhp } from "@/lib/money";
-import type { PaxPricingTier } from "@/lib/types";
+import type { PaxPricingTier, PeakDateRange } from "@/lib/types";
 
 interface PublicUnit {
   id: string;
@@ -20,6 +20,7 @@ interface PublicUnit {
   bathrooms: number;
   base_nightly_rate_centavos: number;
   weekend_nightly_rate_centavos: number | null;
+  holiday_nightly_rate_centavos: number | null;
   cleaning_fee_centavos: number;
   extra_guest_fee_centavos: number;
   pricing_tiers: PaxPricingTier[];
@@ -58,6 +59,7 @@ export default function PublicAvailabilityPage() {
   const defaultYm = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
   const [month, setMonth] = useState(defaultYm);
   const [businessName, setBusinessName] = useState("Gold & Green Villas");
+  const [peakDates, setPeakDates] = useState<PeakDateRange[]>([]);
   const [units, setUnits] = useState<PublicUnit[]>([]);
   const [unavailable, setUnavailable] = useState<UnavailableRange[]>([]);
   const [selectedUnitId, setSelectedUnitId] = useState("");
@@ -74,6 +76,7 @@ export default function PublicAvailabilityPage() {
     const json = await res.json();
     if (!res.ok) return;
     setBusinessName(json.data.business_name ?? "Gold & Green Villas");
+    setPeakDates(Array.isArray(json.data.peak_dates) ? json.data.peak_dates : []);
     const list: PublicUnit[] = json.data.units ?? [];
     setUnits(list);
     setUnavailable(json.data.unavailable ?? []);
@@ -139,6 +142,8 @@ export default function PublicAvailabilityPage() {
         checkOutDate: checkOut,
         baseNightlyRateCentavos: selectedUnit.base_nightly_rate_centavos,
         weekendNightlyRateCentavos: selectedUnit.weekend_nightly_rate_centavos,
+        holidayNightlyRateCentavos: selectedUnit.holiday_nightly_rate_centavos,
+        peakDates,
         cleaningFeeCentavos: selectedUnit.cleaning_fee_centavos,
         extraGuestFeePerNightCentavos: selectedUnit.extra_guest_fee_centavos,
         guestCount: Number(pax) || 10,
@@ -181,8 +186,8 @@ export default function PublicAvailabilityPage() {
             </button>
           </div>
         ) : (
-          <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-full border border-stone-200 bg-white px-3 py-2 shadow-2xs">
-            <div className="flex items-center gap-1">
+          <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-3xl border border-stone-200 bg-white px-3 py-2 shadow-2xs">
+            <div className="flex flex-wrap items-center gap-1">
               {units.map((u) => {
                 const active = selectedUnit?.id === u.id;
                 const gold = u.unit_name.toLowerCase().includes("gold");
@@ -332,8 +337,16 @@ export default function PublicAvailabilityPage() {
               </div>
 
               {/* Clean Horizontal Rate Bar */}
-              {selectedUnit.pricing_tiers.length > 0 && (
-                <div className="mt-7 grid grid-cols-3 divide-x divide-stone-200 rounded-2xl border border-stone-200 bg-[#FAFAF9] py-3.5 text-center">
+              {selectedUnit.pricing_tiers.length > 0 ? (
+                <div
+                  className={`mt-7 grid divide-x divide-stone-200 rounded-2xl border border-stone-200 bg-[#FAFAF9] py-3.5 text-center ${
+                    selectedUnit.pricing_tiers.length === 1
+                      ? "grid-cols-1"
+                      : selectedUnit.pricing_tiers.length === 2
+                        ? "grid-cols-2"
+                        : "grid-cols-3"
+                  }`}
+                >
                   {selectedUnit.pricing_tiers.slice(0, 3).map((t, i) => (
                     <div key={i} className="px-2">
                       <div className="text-[11px] font-semibold text-stone-500">{t.label}</div>
@@ -347,6 +360,29 @@ export default function PublicAvailabilityPage() {
                       )}
                     </div>
                   ))}
+                </div>
+              ) : (
+                <div
+                  className={`mt-7 grid divide-x divide-stone-200 rounded-2xl border border-stone-200 bg-[#FAFAF9] py-3.5 text-center ${
+                    selectedUnit.weekend_nightly_rate_centavos != null
+                      ? "grid-cols-2"
+                      : "grid-cols-1"
+                  }`}
+                >
+                  <div className="px-2">
+                    <div className="text-[11px] font-semibold text-stone-500">Mon–Thu Rate</div>
+                    <div className="tabular-nums mt-0.5 text-sm font-bold text-[#1C1917]">
+                      {formatPhp(selectedUnit.base_nightly_rate_centavos)}
+                    </div>
+                  </div>
+                  {selectedUnit.weekend_nightly_rate_centavos != null && (
+                    <div className="px-2">
+                      <div className="text-[11px] font-semibold text-stone-500">Fri–Sun Rate</div>
+                      <div className="tabular-nums mt-0.5 text-sm font-bold text-[#A16207]">
+                        {formatPhp(selectedUnit.weekend_nightly_rate_centavos)}
+                      </div>
+                    </div>
+                  )}
                 </div>
               )}
             </div>

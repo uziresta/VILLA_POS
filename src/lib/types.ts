@@ -288,6 +288,12 @@ export interface MessageTemplate {
   updated_at: string;
 }
 
+export interface PeakDateRange {
+  label: string;
+  start_date: string; // YYYY-MM-DD (inclusive)
+  end_date: string; // YYYY-MM-DD (inclusive)
+}
+
 export interface SystemSettings {
   id: number;
   business_name: string;
@@ -298,6 +304,7 @@ export interface SystemSettings {
   default_hold_hours: number;
   booking_ref_prefix: string;
   default_cancellation_policy: string | null;
+  peak_dates?: PeakDateRange[];
   updated_at: string;
 }
 

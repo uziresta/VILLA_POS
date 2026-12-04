@@ -27,6 +27,8 @@ export default function BookingsPage() {
   const [slipBooking, setSlipBooking] = useState<Booking | null>(null);
   const [payBooking, setPayBooking] = useState<Booking | null>(null);
   const [editBooking, setEditBooking] = useState<Booking | null>(null);
+  const [cancelBooking, setCancelBooking] = useState<Booking | null>(null);
+  const [cancelling, setCancelling] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [quoteInfo, setQuoteInfo] = useState<{
     available: boolean;
@@ -202,12 +204,16 @@ export default function BookingsPage() {
     load();
   }
 
-  async function transitionStatus(bookingId: string, status: BookingStatus) {
+  async function transitionStatus(
+    bookingId: string,
+    status: BookingStatus,
+    reason?: string
+  ) {
     setError(null);
     const res = await fetch(`/api/v1/bookings/${bookingId}/transition`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ status }),
+      body: JSON.stringify({ status, ...(reason ? { reason } : {}) }),
     });
     const json = await res.json();
     if (!res.ok) {
@@ -215,6 +221,54 @@ export default function BookingsPage() {
       return;
     }
     load();
+  }
+
+  function requestCancelBooking(b: Booking) {
+    const netPaid = getNetPaidCentavos(b.id);
+    if (netPaid > 0) {
+      setCancelBooking(b);
+    } else {
+      transitionStatus(b.id, "cancelled", "Cancelled by owner");
+    }
+  }
+
+  async function confirmPaidCancellation(mode: "forfeit" | "refund") {
+    if (!cancelBooking) return;
+    setCancelling(true);
+    setError(null);
+    try {
+      const paidCentavos = getNetPaidCentavos(cancelBooking.id);
+      if (mode === "refund" && paidCentavos > 0) {
+        const payRes = await fetch("/api/v1/payments", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            booking_id: cancelBooking.id,
+            entry_type: "refund",
+            amount_centavos: paidCentavos,
+            payment_method: "gcash",
+            verification_status: "verified",
+            notes: "Full refund on booking cancellation",
+          }),
+        });
+        if (!payRes.ok) {
+          const pj = await payRes.json().catch(() => null);
+          throw new Error(pj?.error?.message ?? "Failed to log refund");
+        }
+      }
+      await transitionStatus(
+        cancelBooking.id,
+        "cancelled",
+        mode === "refund"
+          ? "Cancelled — downpayment refunded"
+          : "Cancelled — downpayment forfeited"
+      );
+      setCancelBooking(null);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Cancellation failed");
+    } finally {
+      setCancelling(false);
+    }
   }
 
   async function expireHolds() {
@@ -602,7 +656,7 @@ export default function BookingsPage() {
                         b.status === "pending" ||
                         b.status === "confirmed") && (
                         <button
-                          onClick={() => transitionStatus(b.id, "cancelled")}
+                          onClick={() => requestCancelBooking(b)}
                           className="rounded border border-rose-200 px-2 py-1 text-xs font-medium text-rose-700 hover:bg-rose-50"
                         >
                           Cancel
@@ -639,6 +693,60 @@ export default function BookingsPage() {
           onClose={() => setEditBooking(null)}
           onSaved={load}
         />
+      )}
+      {cancelBooking && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          onClick={() => !cancelling && setCancelBooking(null)}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-md space-y-4 rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl"
+          >
+            <div>
+              <h2 className="text-base font-bold text-slate-900">
+                Cancel Paid Booking ({cancelBooking.booking_ref})?
+              </h2>
+              <p className="mt-1 text-xs text-slate-600">
+                <strong>{cancelBooking.guest?.full_name ?? "This guest"}</strong> has already paid{" "}
+                <strong className="text-emerald-700">
+                  {formatPhp(getNetPaidCentavos(cancelBooking.id))}
+                </strong>
+                . How should we record this in Reports &amp; NOI?
+              </p>
+            </div>
+            <div className="grid gap-2 sm:grid-cols-2">
+              <button
+                type="button"
+                disabled={cancelling}
+                onClick={() => confirmPaidCancellation("forfeit")}
+                className="rounded-xl border border-amber-300 bg-amber-50 px-3 py-2.5 text-xs font-semibold text-amber-900 hover:bg-amber-100 disabled:opacity-50"
+              >
+                Keep Downpayment (Forfeited)
+              </button>
+              <button
+                type="button"
+                disabled={cancelling}
+                onClick={() => confirmPaidCancellation("refund")}
+                className="rounded-xl bg-rose-600 px-3 py-2.5 text-xs font-semibold text-white hover:bg-rose-700 disabled:opacity-50"
+              >
+                Log Full Refund &amp; Cancel
+              </button>
+            </div>
+            <div className="flex justify-end">
+              <button
+                type="button"
+                disabled={cancelling}
+                onClick={() => setCancelBooking(null)}
+                className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs text-slate-600 hover:bg-slate-50"
+              >
+                Nevermind
+              </button>
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );

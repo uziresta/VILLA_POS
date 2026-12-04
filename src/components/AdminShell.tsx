@@ -4,7 +4,6 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
-  Activity,
   BarChart3,
   Building2,
   CalendarDays,
@@ -22,7 +21,6 @@ import {
   Plus,
   Receipt,
   Settings,
-  ShieldCheck,
   Sparkles,
   Users,
   Wrench,
@@ -46,9 +44,7 @@ const MORE_NAV = [
   { href: "/operations", label: "Cleaning & Maint.", icon: Wrench },
   { href: "/guests", label: "Guests", icon: Users },
   { href: "/messages", label: "Templates", icon: MessageSquareText },
-  { href: "/staff", label: "Staff", icon: ShieldCheck },
   { href: "/settings", label: "Settings", icon: Settings },
-  { href: "/activity-log", label: "Activity Log", icon: Activity },
 ];
 
 const ALL_NAV = [...PRIMARY_NAV, ...MORE_NAV];

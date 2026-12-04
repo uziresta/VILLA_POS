@@ -128,6 +128,7 @@ export const updateBookingSchema = z
     tax_centavos: nonNegInt.optional(),
     deposit_required_centavos: nonNegInt.optional(),
     payment_deadline: z.string().datetime().nullable().optional(),
+    extend_hold_hours: z.number().int().min(1).max(168).optional(),
     special_requests: z.string().trim().max(1000).nullable().optional(),
     internal_notes: z.string().trim().max(2000).nullable().optional(),
   })
@@ -295,6 +296,17 @@ export const updateStaffSchema = z.object({
   is_active: z.boolean().optional(),
 });
 
+export const peakDateRangeSchema = z
+  .object({
+    label: z.string().trim().min(1).max(80),
+    start_date: isoDate,
+    end_date: isoDate,
+  })
+  .refine((r) => r.end_date >= r.start_date, {
+    message: "end_date must be on or after start_date",
+    path: ["end_date"],
+  });
+
 export const updateSettingsSchema = z.object({
   business_name: z.string().trim().min(2).max(120).optional(),
   contact_email: z.string().trim().email().nullable().optional(),
@@ -302,4 +314,5 @@ export const updateSettingsSchema = z.object({
   default_hold_hours: z.number().int().min(1).max(168).optional(),
   booking_ref_prefix: z.string().trim().min(2).max(10).optional(),
   default_cancellation_policy: z.string().trim().max(2000).nullable().optional(),
+  peak_dates: z.array(peakDateRangeSchema).optional(),
 });

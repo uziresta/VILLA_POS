@@ -60,6 +60,18 @@ export async function GET(request: NextRequest) {
     }
 
     const nowIso = new Date().toISOString();
+    const expiredHolds = activeBookings
+      .filter((b) => b.status === "pending" && b.hold_expires_at && b.hold_expires_at < nowIso)
+      .map((b) => ({
+        id: b.id,
+        booking_ref: b.booking_ref,
+        guest_name: b.guest?.full_name ?? "Guest",
+        unit_name: b.rentable_unit?.name ?? b.property?.name ?? "Villa",
+        check_in_date: b.check_in_date,
+        check_out_date: b.check_out_date,
+        hold_expires_at: b.hold_expires_at!,
+      }));
+
     const followUpQueue = buildFbFollowUpQueue({
       bookings: activeBookings,
       todayIso: today,
@@ -84,6 +96,7 @@ export async function GET(request: NextRequest) {
       upcoming_reservations: activeBookings.filter((b) => b.check_in_date >= today).slice(0, 10),
       recent_activity: db.auditLogs.slice(0, 10),
       alerts: demoAlerts,
+      expired_holds: expiredHolds,
       follow_up_queue: followUpQueue,
     });
   }
@@ -206,6 +219,18 @@ export async function GET(request: NextRequest) {
     property: pickFirst(b.property),
   })) as unknown as Booking[];
 
+  const expiredHolds = normalizedBookings
+    .filter((b) => b.status === "pending" && b.hold_expires_at && b.hold_expires_at < nowIso)
+    .map((b) => ({
+      id: b.id,
+      booking_ref: b.booking_ref,
+      guest_name: b.guest?.full_name ?? "Guest",
+      unit_name: b.rentable_unit?.name ?? b.property?.name ?? "Villa",
+      check_in_date: b.check_in_date,
+      check_out_date: b.check_out_date,
+      hold_expires_at: b.hold_expires_at!,
+    }));
+
   const followUpQueue = buildFbFollowUpQueue({
     bookings: normalizedBookings,
     todayIso: today,
@@ -229,6 +254,7 @@ export async function GET(request: NextRequest) {
     upcoming_reservations: upcomingReservations,
     recent_activity: auditRes.data ?? [],
     alerts,
+    expired_holds: expiredHolds,
     follow_up_queue: followUpQueue,
   });
 }

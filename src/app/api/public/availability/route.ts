@@ -34,7 +34,7 @@ export async function GET(request: NextRequest) {
   }
 
   const cacheHeaders = {
-    "Cache-Control": "public, s-maxage=30, stale-while-revalidate=60",
+    "Cache-Control": "no-store, max-age=0",
   };
 
   if (isDemoMode()) {
@@ -53,6 +53,7 @@ export async function GET(request: NextRequest) {
           bathrooms: u.bathrooms,
           base_nightly_rate_centavos: u.base_nightly_rate_centavos,
           weekend_nightly_rate_centavos: u.weekend_nightly_rate_centavos,
+          holiday_nightly_rate_centavos: u.holiday_nightly_rate_centavos,
           cleaning_fee_centavos: u.cleaning_fee_centavos,
           extra_guest_fee_centavos: u.extra_guest_fee_centavos,
           pricing_tiers: u.pricing_tiers ?? [],
@@ -87,6 +88,7 @@ export async function GET(request: NextRequest) {
       {
         data: {
           business_name: db.settings.business_name,
+          peak_dates: db.settings.peak_dates ?? [],
           start,
           end,
           units,
@@ -109,11 +111,11 @@ export async function GET(request: NextRequest) {
   });
 
   const [settingsRes, unitsRes, bookingsRes, blocksRes] = await Promise.all([
-    supabase.from("system_settings").select("business_name").eq("id", 1).maybeSingle(),
+    supabase.from("system_settings").select("*").eq("id", 1).maybeSingle(),
     supabase
       .from("rentable_units")
       .select(
-        "id, name, max_guests, bedrooms, bathrooms, base_nightly_rate_centavos, weekend_nightly_rate_centavos, cleaning_fee_centavos, extra_guest_fee_centavos, pricing_tiers, property:properties(name, is_active, default_check_in_time, default_check_out_time)"
+        "id, name, max_guests, bedrooms, bathrooms, base_nightly_rate_centavos, weekend_nightly_rate_centavos, holiday_nightly_rate_centavos, cleaning_fee_centavos, extra_guest_fee_centavos, pricing_tiers, property:properties(name, is_active, default_check_in_time, default_check_out_time)"
       )
       .eq("is_active", true),
     supabase
@@ -150,6 +152,7 @@ export async function GET(request: NextRequest) {
         bathrooms: u.bathrooms,
         base_nightly_rate_centavos: u.base_nightly_rate_centavos,
         weekend_nightly_rate_centavos: u.weekend_nightly_rate_centavos,
+        holiday_nightly_rate_centavos: u.holiday_nightly_rate_centavos ?? null,
         cleaning_fee_centavos: u.cleaning_fee_centavos,
         extra_guest_fee_centavos: u.extra_guest_fee_centavos ?? 0,
         pricing_tiers: u.pricing_tiers ?? [],
@@ -176,6 +179,7 @@ export async function GET(request: NextRequest) {
     {
       data: {
         business_name: settingsRes.data?.business_name ?? "VILLA_POS",
+        peak_dates: Array.isArray(settingsRes.data?.peak_dates) ? settingsRes.data.peak_dates : [],
         start,
         end,
         units,

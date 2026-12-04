@@ -92,14 +92,18 @@ export default function CalendarPage() {
 
   const allUnits = useMemo(
     () =>
-      properties.flatMap((p) =>
-        (p.rentable_units ?? []).map((u) => ({
-          ...u,
-          propertyName: p.name,
-          shortName: u.name.split(" (")[0],
-          isGold: u.name.toLowerCase().includes("gold"),
-        }))
-      ),
+      properties
+        .filter((p) => p.is_active)
+        .flatMap((p) =>
+          (p.rentable_units ?? [])
+            .filter((u) => u.is_active)
+            .map((u) => ({
+              ...u,
+              propertyName: p.name,
+              shortName: u.name.split(" (")[0],
+              isGold: u.name.toLowerCase().includes("gold"),
+            }))
+        ),
     [properties]
   );
 
@@ -220,6 +224,36 @@ export default function CalendarPage() {
     if (res.ok) load();
   }
 
+  async function handleCancelHold(bookingId: string) {
+    setError(null);
+    const res = await fetch(`/api/v1/bookings/${bookingId}/transition`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ status: "cancelled", reason: "Expired hold cancelled by owner" }),
+    });
+    if (!res.ok) {
+      const j = await res.json().catch(() => null);
+      setError(j?.error?.message ?? "Failed to cancel hold");
+      return;
+    }
+    load();
+  }
+
+  async function handleExtendHold(bookingId: string) {
+    setError(null);
+    const res = await fetch(`/api/v1/bookings/${bookingId}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ extend_hold_hours: 24 }),
+    });
+    if (!res.ok) {
+      const j = await res.json().catch(() => null);
+      setError(j?.error?.message ?? "Failed to extend hold");
+      return;
+    }
+    load();
+  }
+
   const selectedDayInfo = getDaySummary(selectedDate);
   const totalCells = Math.ceil((firstWeekday + daysInMonth) / 7) * 7;
 
@@ -273,7 +307,7 @@ export default function CalendarPage() {
                   : "text-stone-600 hover:text-[#1C1917]"
               }`}
             >
-              Both
+              {allUnits.length === 2 ? "Both" : "All"}
             </button>
             {allUnits.map((u) => (
               <button
@@ -506,6 +540,28 @@ export default function CalendarPage() {
                       <Trash2 className="h-3.5 w-3.5" /> Unblock Date
                     </button>
                   )}
+                  {item.booking &&
+                    item.booking.status === "pending" &&
+                    item.booking.hold_expires_at &&
+                    new Date(item.booking.hold_expires_at).getTime() < Date.now() && (
+                      <div className="flex w-full flex-wrap items-center gap-2 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-[11px] text-rose-800">
+                        <span className="font-semibold">Expired Hold</span>
+                        <button
+                          type="button"
+                          onClick={() => handleCancelHold(item.booking!.id)}
+                          className="rounded-full bg-rose-600 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-rose-700"
+                        >
+                          Cancel Hold
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleExtendHold(item.booking!.id)}
+                          className="rounded-full border border-rose-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-rose-700 hover:bg-rose-50"
+                        >
+                          +24h Extend
+                        </button>
+                      </div>
+                    )}
                 </div>
               </div>
             ))}

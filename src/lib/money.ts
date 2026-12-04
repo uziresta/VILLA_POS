@@ -4,6 +4,7 @@ import type {
   PaymentEntryType,
   PaymentStatus,
   PaymentVerificationStatus,
+  PeakDateRange,
 } from "./types";
 
 /**
@@ -38,6 +39,8 @@ export interface PricingQuoteInput {
   checkOutDate: string; // YYYY-MM-DD
   baseNightlyRateCentavos: number;
   weekendNightlyRateCentavos?: number | null;
+  holidayNightlyRateCentavos?: number | null;
+  peakDates?: PeakDateRange[];
   cleaningFeeCentavos?: number;
   extraGuestFeeCentavos?: number;
   extraGuestFeePerNightCentavos?: number;
@@ -49,6 +52,7 @@ export interface PricingQuoteInput {
 
 export interface PricingQuote {
   nights: number;
+  peakNights?: number;
   appliedTierLabel: string | null;
   nightlyRateSnapshotCentavos: number;
   nightsSubtotalCentavos: number;
@@ -106,12 +110,25 @@ export function computeBookingQuote(input: PricingQuoteInput): PricingQuote {
     ? tier.weekend_rate_centavos ?? tier.weekday_rate_centavos
     : input.weekendNightlyRateCentavos ?? input.baseNightlyRateCentavos;
 
+  const holidayRate = input.holidayNightlyRateCentavos ?? null;
+  const peakRanges = input.peakDates ?? [];
+
   let nightsSubtotal = 0;
+  let peakNights = 0;
   for (let i = 0; i < diffDays; i++) {
     const d = new Date(start.getTime() + i * 86_400_000);
-    const dayOfWeek = d.getUTCDay(); // 0=Sun, 1-4=Mon-Thu (weekday), 5-6=Fri-Sat (weekend)
-    const isWeekend = dayOfWeek === 5 || dayOfWeek === 6 || dayOfWeek === 0;
-    nightsSubtotal += isWeekend ? weekendRate : weekdayRate;
+    const iso = d.toISOString().slice(0, 10);
+    const isPeak =
+      holidayRate != null &&
+      peakRanges.some((r) => r.start_date <= iso && iso <= r.end_date);
+    if (isPeak) {
+      nightsSubtotal += holidayRate;
+      peakNights += 1;
+    } else {
+      const dayOfWeek = d.getUTCDay(); // 0=Sun, 1-4=Mon-Thu (weekday), 5-6=Fri-Sat (weekend)
+      const isWeekend = dayOfWeek === 5 || dayOfWeek === 6 || dayOfWeek === 0;
+      nightsSubtotal += isWeekend ? weekendRate : weekdayRate;
+    }
   }
 
   const cleaning = input.cleaningFeeCentavos ?? 0;
@@ -128,6 +145,7 @@ export function computeBookingQuote(input: PricingQuoteInput): PricingQuote {
 
   return {
     nights: diffDays,
+    peakNights,
     appliedTierLabel: tier
       ? excessGuests > 0
         ? `${tier.label} + ${excessGuests} extra pax`

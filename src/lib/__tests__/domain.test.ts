@@ -90,6 +90,24 @@ describe("Money & PHP Centavo Pricing", () => {
     expect(q22.totalAmountCentavos).toBe(1900000);
   });
 
+  it("applies holiday / peak-date rate overrides on matching nights", () => {
+    // 2026-12-23 (Wed, normal), 2026-12-24 (Thu, peak), 2026-12-25 (Fri, peak)
+    const q = computeBookingQuote({
+      checkInDate: "2026-12-23",
+      checkOutDate: "2026-12-26",
+      baseNightlyRateCentavos: 1000000,
+      weekendNightlyRateCentavos: 1300000,
+      holidayNightlyRateCentavos: 2500000,
+      peakDates: [
+        { label: "Christmas", start_date: "2026-12-24", end_date: "2026-12-25" },
+      ],
+    });
+    expect(q.nights).toBe(3);
+    expect(q.peakNights).toBe(2);
+    expect(q.nightsSubtotalCentavos).toBe(1000000 + 2500000 + 2500000);
+    expect(q.totalAmountCentavos).toBe(6000000);
+  });
+
   it("derives payment statuses strictly from verified ledger rows", () => {
     const unpaid = derivePaymentStatus({
       totalAmountCentavos: 1000000,

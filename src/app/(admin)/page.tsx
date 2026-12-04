@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import {
   Activity,
@@ -61,22 +61,68 @@ interface DashboardData {
     created_at: string;
   }>;
   alerts: Array<{ type: string; message: string; booking_id?: string }>;
+  expired_holds?: Array<{
+    id: string;
+    booking_ref: string;
+    guest_name: string;
+    unit_name: string;
+    check_in_date: string;
+    check_out_date: string;
+    hold_expires_at: string;
+  }>;
   follow_up_queue?: FollowUpQueueItem[];
 }
 
 export default function DashboardPage() {
   const [data, setData] = useState<DashboardData | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [busyHoldId, setBusyHoldId] = useState<string | null>(null);
+
+  const load = useCallback(async () => {
+    try {
+      const res = await fetch("/api/v1/dashboard/summary");
+      const json = await res.json();
+      if (!res.ok) throw new Error(json?.error?.message ?? "Failed to load dashboard");
+      setData(json.data);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Error loading dashboard");
+    }
+  }, []);
 
   useEffect(() => {
-    fetch("/api/v1/dashboard/summary")
-      .then(async (res) => {
-        const json = await res.json();
-        if (!res.ok) throw new Error(json?.error?.message ?? "Failed to load dashboard");
-        setData(json.data);
-      })
-      .catch((err) => setError(err instanceof Error ? err.message : "Error loading dashboard"));
-  }, []);
+    load();
+  }, [load]);
+
+  async function handleHoldAction(bookingId: string, action: "cancel" | "extend") {
+    setBusyHoldId(bookingId);
+    setError(null);
+    try {
+      const res =
+        action === "cancel"
+          ? await fetch(`/api/v1/bookings/${bookingId}/transition`, {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                status: "cancelled",
+                reason: "Expired hold cancelled from Dashboard",
+              }),
+            })
+          : await fetch(`/api/v1/bookings/${bookingId}`, {
+              method: "PATCH",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ extend_hold_hours: 24 }),
+            });
+      if (!res.ok) {
+        const j = await res.json().catch(() => null);
+        throw new Error(j?.error?.message ?? "Hold action failed");
+      }
+      await load();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Hold action failed");
+    } finally {
+      setBusyHoldId(null);
+    }
+  }
 
   if (error) return <AlertBanner variant="error" message={error} />;
   if (!data) return <LoadingState label="Loading dashboard overview..." />;
@@ -132,13 +178,71 @@ export default function DashboardPage() {
         />
       </div>
 
-      {/* Operational Alerts */}
-      {data.alerts.length > 0 && (
+      {/* Operational Alerts (non-expired-hold alerts) */}
+      {data.alerts.filter((a) => a.type !== "expired_hold").length > 0 && (
         <div className="space-y-2">
-          {data.alerts.map((a, idx) => (
-            <AlertBanner key={idx} variant="warning" message={a.message} />
-          ))}
+          {data.alerts
+            .filter((a) => a.type !== "expired_hold")
+            .map((a, idx) => (
+              <AlertBanner key={idx} variant="warning" message={a.message} />
+            ))}
         </div>
+      )}
+
+      {/* Needs Action: Expired Pending Holds (Manual Cancel or +24h Extend) */}
+      {(data.expired_holds ?? []).length > 0 && (
+        <Card className="overflow-hidden border-rose-200 bg-rose-50/40">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-rose-200/80 bg-rose-50 px-5 py-3">
+            <div className="flex items-center gap-2">
+              <Clock className="h-4 w-4 text-rose-600" aria-hidden="true" />
+              <h2 className="text-sm font-semibold text-rose-900">
+                Expired Holds — Needs Action ({data.expired_holds!.length})
+              </h2>
+            </div>
+            <span className="text-xs text-rose-700">
+              Dates stay blocked until you cancel or extend
+            </span>
+          </div>
+          <ul className="divide-y divide-rose-100">
+            {data.expired_holds!.map((h) => (
+              <li
+                key={h.id}
+                className="flex flex-wrap items-center justify-between gap-3 px-5 py-3 text-xs"
+              >
+                <div>
+                  <span className="font-semibold text-zinc-900">{h.guest_name}</span>
+                  <span className="mx-1.5 text-zinc-400">·</span>
+                  <span className="font-medium text-zinc-700">{h.unit_name}</span>
+                  <span className="mx-1.5 text-zinc-400">·</span>
+                  <span className="tabular-nums text-zinc-600">
+                    {h.check_in_date} → {h.check_out_date}
+                  </span>
+                  <span className="ml-2 font-mono text-[11px] text-zinc-400">
+                    {h.booking_ref}
+                  </span>
+                </div>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={busyHoldId === h.id}
+                    onClick={() => handleHoldAction(h.id, "cancel")}
+                    className="rounded-lg bg-rose-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-rose-700 disabled:opacity-50"
+                  >
+                    Cancel Hold
+                  </button>
+                  <button
+                    type="button"
+                    disabled={busyHoldId === h.id}
+                    onClick={() => handleHoldAction(h.id, "extend")}
+                    className="rounded-lg border border-rose-200 bg-white px-3 py-1.5 text-xs font-semibold text-rose-700 hover:bg-rose-50 disabled:opacity-50"
+                  >
+                    +24h Extend
+                  </button>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </Card>
       )}
 
       {/* Today's FB Follow-Up Queue */}

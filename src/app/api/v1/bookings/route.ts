@@ -121,12 +121,20 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  // Server-computed pricing snapshot (pax-tiered if configured)
+  const { data: settingsRow } = await supabase
+    .from("system_settings")
+    .select("*")
+    .eq("id", 1)
+    .maybeSingle();
+
+  // Server-computed pricing snapshot (pax-tiered + peak/holiday dates if configured)
   const quote = computeBookingQuote({
     checkInDate: input.check_in_date,
     checkOutDate: input.check_out_date,
     baseNightlyRateCentavos: unit.base_nightly_rate_centavos,
     weekendNightlyRateCentavos: unit.weekend_nightly_rate_centavos,
+    holidayNightlyRateCentavos: unit.holiday_nightly_rate_centavos,
+    peakDates: Array.isArray(settingsRow?.peak_dates) ? settingsRow.peak_dates : [],
     cleaningFeeCentavos: unit.cleaning_fee_centavos,
     extraGuestFeePerNightCentavos: unit.extra_guest_fee_centavos,
     guestCount: input.guest_count,
@@ -138,17 +146,10 @@ export async function POST(request: NextRequest) {
   // Compute pending hold expiration if status === 'pending'
   let holdExpiresAt: string | null = null;
   if (input.status === "pending") {
-    let holdHours: number;
-    if (input.hold_hours !== undefined) {
-      holdHours = input.hold_hours;
-    } else {
-      const { data: settings } = await supabase
-        .from("system_settings")
-        .select("default_hold_hours")
-        .eq("id", 1)
-        .maybeSingle();
-      holdHours = settings?.default_hold_hours ?? 24;
-    }
+    const holdHours =
+      input.hold_hours !== undefined
+        ? input.hold_hours
+        : (settingsRow?.default_hold_hours ?? 24);
     holdExpiresAt = new Date(Date.now() + holdHours * 3600_000).toISOString();
   }
 

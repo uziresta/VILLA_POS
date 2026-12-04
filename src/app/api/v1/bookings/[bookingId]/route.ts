@@ -125,6 +125,8 @@ export async function PATCH(
       checkOutDate: nextCheckOut,
       baseNightlyRateCentavos: unit.base_nightly_rate_centavos,
       weekendNightlyRateCentavos: unit.weekend_nightly_rate_centavos,
+      holidayNightlyRateCentavos: unit.holiday_nightly_rate_centavos,
+      peakDates: db.settings.peak_dates ?? [],
       cleaningFeeCentavos: unit.cleaning_fee_centavos,
       extraGuestFeePerNightCentavos: unit.extra_guest_fee_centavos,
       guestCount: nextGuestCount,
@@ -154,6 +156,11 @@ export async function PATCH(
     }
     if (parsed.data.internal_notes !== undefined) {
       b.internal_notes = parsed.data.internal_notes;
+    }
+    if (parsed.data.extend_hold_hours !== undefined && b.status === "pending") {
+      b.hold_expires_at = new Date(
+        Date.now() + parsed.data.extend_hold_hours * 3600_000
+      ).toISOString();
     }
     b.updated_at = new Date().toISOString();
 
@@ -199,13 +206,18 @@ export async function PATCH(
     parsed.data.tax_centavos !== undefined;
 
   const updatePayload: Record<string, unknown> = { ...parsed.data };
+  delete updatePayload.extend_hold_hours;
+  if (parsed.data.extend_hold_hours !== undefined && before.status === "pending") {
+    updatePayload.hold_expires_at = new Date(
+      Date.now() + parsed.data.extend_hold_hours * 3600_000
+    ).toISOString();
+  }
 
   if (pricingChanged || parsed.data.guest_count !== undefined) {
-    const { data: unit } = await supabase
-      .from("rentable_units")
-      .select("*")
-      .eq("id", nextUnitId)
-      .single();
+    const [{ data: unit }, { data: settingsRow }] = await Promise.all([
+      supabase.from("rentable_units").select("*").eq("id", nextUnitId).single(),
+      supabase.from("system_settings").select("*").eq("id", 1).maybeSingle(),
+    ]);
 
     if (!unit) return apiError(404, "NOT_FOUND", "Rentable unit not found.");
     if (nextGuestCount > unit.max_guests) {
@@ -216,27 +228,27 @@ export async function PATCH(
       );
     }
 
-    if (pricingChanged || parsed.data.guest_count !== undefined) {
-      const quote = computeBookingQuote({
-        checkInDate: nextCheckIn,
-        checkOutDate: nextCheckOut,
-        baseNightlyRateCentavos: unit.base_nightly_rate_centavos,
-        weekendNightlyRateCentavos: unit.weekend_nightly_rate_centavos,
-        cleaningFeeCentavos: unit.cleaning_fee_centavos,
-        extraGuestFeePerNightCentavos: unit.extra_guest_fee_centavos,
-        guestCount: nextGuestCount,
-        pricingTiers: unit.pricing_tiers,
-        discountCentavos: parsed.data.discount_centavos ?? before.discount_centavos,
-        taxCentavos: parsed.data.tax_centavos ?? before.tax_centavos,
-      });
+    const quote = computeBookingQuote({
+      checkInDate: nextCheckIn,
+      checkOutDate: nextCheckOut,
+      baseNightlyRateCentavos: unit.base_nightly_rate_centavos,
+      weekendNightlyRateCentavos: unit.weekend_nightly_rate_centavos,
+      holidayNightlyRateCentavos: unit.holiday_nightly_rate_centavos,
+      peakDates: Array.isArray(settingsRow?.peak_dates) ? settingsRow.peak_dates : [],
+      cleaningFeeCentavos: unit.cleaning_fee_centavos,
+      extraGuestFeePerNightCentavos: unit.extra_guest_fee_centavos,
+      guestCount: nextGuestCount,
+      pricingTiers: unit.pricing_tiers,
+      discountCentavos: parsed.data.discount_centavos ?? before.discount_centavos,
+      taxCentavos: parsed.data.tax_centavos ?? before.tax_centavos,
+    });
 
-      updatePayload.property_id = unit.property_id;
-      updatePayload.nightly_rate_snapshot_centavos = quote.nightlyRateSnapshotCentavos;
-      updatePayload.nights_subtotal_centavos = quote.nightsSubtotalCentavos;
-      updatePayload.cleaning_fee_centavos = quote.cleaningFeeCentavos;
-      updatePayload.extra_guest_fee_centavos = quote.extraGuestFeeCentavos;
-      updatePayload.total_amount_centavos = quote.totalAmountCentavos;
-    }
+    updatePayload.property_id = unit.property_id;
+    updatePayload.nightly_rate_snapshot_centavos = quote.nightlyRateSnapshotCentavos;
+    updatePayload.nights_subtotal_centavos = quote.nightsSubtotalCentavos;
+    updatePayload.cleaning_fee_centavos = quote.cleaningFeeCentavos;
+    updatePayload.extra_guest_fee_centavos = quote.extraGuestFeeCentavos;
+    updatePayload.total_amount_centavos = quote.totalAmountCentavos;
   }
 
   const { data, error } = await supabase
