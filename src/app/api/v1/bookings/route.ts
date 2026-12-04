@@ -21,10 +21,19 @@ export async function GET(request: NextRequest) {
   if (isDemoMode()) {
     const db = readDemoDb();
     const status = request.nextUrl.searchParams.get("status");
+    const propertyId = request.nextUrl.searchParams.get("property_id");
+    const unitId = request.nextUrl.searchParams.get("unit_id");
     const items = db.bookings
-      .filter((b) => !status || b.status === status)
+      .filter((b) => {
+        if (status && b.status !== status) return false;
+        if (!status && (b.status === "cancelled" || b.status === "no_show")) return false;
+        if (propertyId && b.property_id !== propertyId) return false;
+        if (unitId && b.rentable_unit_id !== unitId) return false;
+        return true;
+      })
+      .sort((a, b) => b.check_in_date.localeCompare(a.check_in_date))
       .map((b) => enrichBooking(db, b));
-    return paginated(items, { page: 1, page_size: 50, total: items.length });
+    return paginated(items, { page: 1, page_size: 100, total: items.length });
   }
 
   const auth = await requireAuth("bookings:read");
@@ -54,7 +63,11 @@ export async function GET(request: NextRequest) {
 
   if (propertyId) query = query.eq("property_id", propertyId);
   if (unitId) query = query.eq("rentable_unit_id", unitId);
-  if (status) query = query.eq("status", status);
+  if (status) {
+    query = query.eq("status", status);
+  } else {
+    query = query.not("status", "in", "(cancelled,no_show)");
+  }
   if (paymentStatus) query = query.eq("payment_status", paymentStatus);
   if (source) query = query.eq("source", source);
   if (checkInFrom) query = query.gte("check_in_date", checkInFrom);
@@ -121,13 +134,44 @@ export async function POST(request: NextRequest) {
     );
   }
 
+  // Resolve or create minimal guest row when guest_name is supplied directly
+  let guestId = input.guest_id;
+  if (!guestId && input.guest_name) {
+    const { data: createdGuest, error: guestErr } = await supabase
+      .from("guests")
+      .insert({
+        full_name: input.guest_name.trim(),
+        email: null,
+        phone: null,
+        created_by: staff.id,
+      })
+      .select("id")
+      .single();
+
+    if (guestErr || !createdGuest) {
+      if (guestErr?.code === "23514") {
+        return apiError(
+          500,
+          "MIGRATION_REQUIRED",
+          "Database migration 202612040006_simplify_two_villa_pos.sql must be applied to allow name-only guests."
+        );
+      }
+      return mapDbError(guestErr ?? { message: "Failed to create guest record." });
+    }
+    guestId = createdGuest.id;
+  }
+
+  if (!guestId) {
+    return apiError(400, "VALIDATION_ERROR", "Guest name is required.");
+  }
+
   const { data: settingsRow } = await supabase
     .from("system_settings")
     .select("*")
     .eq("id", 1)
     .maybeSingle();
 
-  // Server-computed pricing snapshot (pax-tiered + peak/holiday dates if configured)
+  // Compute quote or apply owner-entered booking price directly
   const quote = computeBookingQuote({
     checkInDate: input.check_in_date,
     checkOutDate: input.check_out_date,
@@ -144,8 +188,19 @@ export async function POST(request: NextRequest) {
     taxCentavos: input.tax_centavos,
   });
 
+  const hasCustomPrice = input.total_amount_centavos !== undefined;
+  const totalAmountCentavos = hasCustomPrice
+    ? input.total_amount_centavos!
+    : quote.totalAmountCentavos;
+  const nightsSubtotalCentavos = hasCustomPrice
+    ? totalAmountCentavos
+    : quote.nightsSubtotalCentavos;
+  const nightlyRateSnapshotCentavos = hasCustomPrice
+    ? Math.round(totalAmountCentavos / Math.max(1, quote.nights))
+    : quote.nightlyRateSnapshotCentavos;
+
   const roomAccessNote =
-    quote.roomsIncluded != null
+    !hasCustomPrice && quote.roomsIncluded != null
       ? quote.roomsIncluded < unit.bedrooms
         ? `Rooms Open: ${quote.roomsIncluded} of ${unit.bedrooms} Bedrooms`
         : `Rooms Open: All ${quote.roomsIncluded} Bedrooms`
@@ -169,19 +224,19 @@ export async function POST(request: NextRequest) {
     .insert({
       property_id: unit.property_id,
       rentable_unit_id: unit.id,
-      guest_id: input.guest_id,
+      guest_id: guestId,
       status: input.status,
       source: input.source,
       check_in_date: input.check_in_date,
       check_out_date: input.check_out_date,
       guest_count: input.guest_count,
-      nightly_rate_snapshot_centavos: quote.nightlyRateSnapshotCentavos,
-      nights_subtotal_centavos: quote.nightsSubtotalCentavos,
-      cleaning_fee_centavos: quote.cleaningFeeCentavos,
-      extra_guest_fee_centavos: quote.extraGuestFeeCentavos,
-      discount_centavos: quote.discountCentavos,
-      tax_centavos: quote.taxCentavos,
-      total_amount_centavos: quote.totalAmountCentavos,
+      nightly_rate_snapshot_centavos: nightlyRateSnapshotCentavos,
+      nights_subtotal_centavos: nightsSubtotalCentavos,
+      cleaning_fee_centavos: hasCustomPrice ? 0 : quote.cleaningFeeCentavos,
+      extra_guest_fee_centavos: hasCustomPrice ? 0 : quote.extraGuestFeeCentavos,
+      discount_centavos: hasCustomPrice ? 0 : quote.discountCentavos,
+      tax_centavos: hasCustomPrice ? 0 : quote.taxCentavos,
+      total_amount_centavos: totalAmountCentavos,
       deposit_required_centavos: input.deposit_required_centavos,
       payment_deadline: input.payment_deadline ?? null,
       hold_expires_at: holdExpiresAt,

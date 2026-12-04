@@ -531,12 +531,14 @@ export function demoCreateBooking(
   db: DemoDb,
   input: {
     rentable_unit_id: string;
-    guest_id: string;
+    guest_id?: string;
+    guest_name?: string;
     status: BookingStatus;
     source: BookingSource;
     check_in_date: string;
     check_out_date: string;
     guest_count: number;
+    total_amount_centavos?: number;
     discount_centavos: number;
     tax_centavos: number;
     deposit_required_centavos: number;
@@ -559,6 +561,31 @@ export function demoCreateBooking(
     };
   }
 
+  let guestId = input.guest_id;
+  if (!guestId && input.guest_name) {
+    const trimmed = input.guest_name.trim();
+    const nowGuest = new Date().toISOString();
+    const newGuest: Guest = {
+      id: crypto.randomUUID(),
+      full_name: trimmed,
+      email: null,
+      phone: null,
+      emergency_contact_name: null,
+      emergency_contact_phone: null,
+      preferences: null,
+      internal_notes: null,
+      is_flagged: false,
+      flag_reason: null,
+      created_at: nowGuest,
+      updated_at: nowGuest,
+    };
+    db.guests.unshift(newGuest);
+    guestId = newGuest.id;
+  }
+  if (!guestId) {
+    return { error: { status: 400, code: "VALIDATION_ERROR", message: "Guest name is required." } };
+  }
+
   if (isLockingBookingStatus(input.status)) {
     const conflicts = checkDemoConflicts(
       db,
@@ -571,13 +598,13 @@ export function demoCreateBooking(
         error: {
           status: 409,
           code: "BOOKING_DATE_CONFLICT",
-          message: "The selected unit is not available for the requested dates.",
+          message: "The selected villa is already booked or blocked for those dates.",
         },
       };
     }
   }
 
-  const quote = computeBookingQuote({
+  const computed = computeBookingQuote({
     checkInDate: input.check_in_date,
     checkOutDate: input.check_out_date,
     baseNightlyRateCentavos: unit.base_nightly_rate_centavos,
@@ -593,6 +620,17 @@ export function demoCreateBooking(
     taxCentavos: input.tax_centavos,
   });
 
+  const hasCustomPrice = input.total_amount_centavos !== undefined;
+  const totalCentavos = hasCustomPrice
+    ? input.total_amount_centavos!
+    : computed.totalAmountCentavos;
+  const nightsSubtotalCentavos = hasCustomPrice
+    ? totalCentavos
+    : computed.nightsSubtotalCentavos;
+  const nightlySnapshotCentavos = hasCustomPrice
+    ? Math.round(totalCentavos / Math.max(1, computed.nights))
+    : computed.nightlyRateSnapshotCentavos;
+
   const now = new Date().toISOString();
   const seq = db.bookingSeq++;
   const ym = now.slice(0, 7).replace("-", "");
@@ -601,21 +639,21 @@ export function demoCreateBooking(
     booking_ref: `VPOS-${ym}-${String(seq).padStart(4, "0")}`,
     property_id: unit.property_id,
     rentable_unit_id: unit.id,
-    guest_id: input.guest_id,
+    guest_id: guestId,
     status: input.status,
     source: input.source,
     check_in_date: input.check_in_date,
     check_out_date: input.check_out_date,
-    nights: quote.nights,
+    nights: computed.nights,
     guest_count: input.guest_count,
     currency_code: "PHP",
-    nightly_rate_snapshot_centavos: quote.nightlyRateSnapshotCentavos,
-    nights_subtotal_centavos: quote.nightsSubtotalCentavos,
-    cleaning_fee_centavos: quote.cleaningFeeCentavos,
-    extra_guest_fee_centavos: quote.extraGuestFeeCentavos,
-    discount_centavos: quote.discountCentavos,
-    tax_centavos: quote.taxCentavos,
-    total_amount_centavos: quote.totalAmountCentavos,
+    nightly_rate_snapshot_centavos: nightlySnapshotCentavos,
+    nights_subtotal_centavos: nightsSubtotalCentavos,
+    cleaning_fee_centavos: hasCustomPrice ? 0 : computed.cleaningFeeCentavos,
+    extra_guest_fee_centavos: hasCustomPrice ? 0 : computed.extraGuestFeeCentavos,
+    discount_centavos: hasCustomPrice ? 0 : computed.discountCentavos,
+    tax_centavos: hasCustomPrice ? 0 : computed.taxCentavos,
+    total_amount_centavos: totalCentavos,
     deposit_required_centavos: input.deposit_required_centavos,
     payment_deadline: input.payment_deadline ?? null,
     payment_status: "unpaid",

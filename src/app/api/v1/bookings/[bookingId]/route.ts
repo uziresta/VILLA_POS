@@ -14,17 +14,43 @@ import {
   readDemoDb,
   writeDemoDb,
 } from "@/lib/demo-store";
-import { computeBookingQuote, derivePaymentStatus } from "@/lib/money";
+import { computeBookingQuote, derivePaymentStatus, parseIsoDateUtc } from "@/lib/money";
 import { updateBookingSchema } from "@/lib/validation";
+
+function countNights(checkIn: string, checkOut: string): number {
+  return Math.max(
+    1,
+    Math.round(
+      (parseIsoDateUtc(checkOut).getTime() - parseIsoDateUtc(checkIn).getTime()) /
+        86_400_000
+    )
+  );
+}
 
 export async function GET(
   _request: NextRequest,
   context: { params: Promise<{ bookingId: string }> }
 ) {
+  const { bookingId } = await context.params;
+
+  if (isDemoMode()) {
+    const db = readDemoDb();
+    const b = db.bookings.find((x) => x.id === bookingId);
+    if (!b) return apiError(404, "NOT_FOUND", "Booking not found.");
+    const transactions = db.payments.filter((p) => p.booking_id === bookingId);
+    const paymentSummary = derivePaymentStatus({
+      totalAmountCentavos: b.total_amount_centavos,
+      depositRequiredCentavos: b.deposit_required_centavos,
+      paymentDeadline: b.payment_deadline,
+      bookingStatus: b.status,
+      transactions,
+    });
+    return ok({ ...enrichBooking(db, b), payment_summary: paymentSummary, payments: transactions });
+  }
+
   const auth = await requireAuth("bookings:read");
   if ("response" in auth) return auth.response;
 
-  const { bookingId } = await context.params;
   const { supabase } = auth.ctx;
 
   const [bookingRes, paymentsRes, auditRes] = await Promise.all([
@@ -120,34 +146,60 @@ export async function PATCH(
       }
     }
 
-    const quote = computeBookingQuote({
-      checkInDate: nextCheckIn,
-      checkOutDate: nextCheckOut,
-      baseNightlyRateCentavos: unit.base_nightly_rate_centavos,
-      weekendNightlyRateCentavos: unit.weekend_nightly_rate_centavos,
-      holidayNightlyRateCentavos: unit.holiday_nightly_rate_centavos,
-      peakDates: db.settings.peak_dates ?? [],
-      cleaningFeeCentavos: unit.cleaning_fee_centavos,
-      extraGuestFeePerNightCentavos: unit.extra_guest_fee_centavos,
-      guestCount: nextGuestCount,
-      pricingTiers: unit.pricing_tiers,
-      discountCentavos: parsed.data.discount_centavos ?? b.discount_centavos,
-      taxCentavos: parsed.data.tax_centavos ?? b.tax_centavos,
-    });
+    if (parsed.data.guest_name !== undefined) {
+      const guest = db.guests.find((g) => g.id === b.guest_id);
+      if (guest) {
+        guest.full_name = parsed.data.guest_name.trim();
+        guest.updated_at = new Date().toISOString();
+      }
+    }
+
+    const nights = countNights(nextCheckIn, nextCheckOut);
+    if (parsed.data.total_amount_centavos !== undefined) {
+      b.nightly_rate_snapshot_centavos = Math.round(parsed.data.total_amount_centavos / nights);
+      b.nights_subtotal_centavos = parsed.data.total_amount_centavos;
+      b.cleaning_fee_centavos = 0;
+      b.extra_guest_fee_centavos = 0;
+      b.discount_centavos = 0;
+      b.tax_centavos = 0;
+      b.total_amount_centavos = parsed.data.total_amount_centavos;
+    } else if (
+      parsed.data.rentable_unit_id !== undefined ||
+      parsed.data.check_in_date !== undefined ||
+      parsed.data.check_out_date !== undefined ||
+      parsed.data.guest_count !== undefined ||
+      parsed.data.discount_centavos !== undefined ||
+      parsed.data.tax_centavos !== undefined
+    ) {
+      const quote = computeBookingQuote({
+        checkInDate: nextCheckIn,
+        checkOutDate: nextCheckOut,
+        baseNightlyRateCentavos: unit.base_nightly_rate_centavos,
+        weekendNightlyRateCentavos: unit.weekend_nightly_rate_centavos,
+        holidayNightlyRateCentavos: unit.holiday_nightly_rate_centavos,
+        peakDates: db.settings.peak_dates ?? [],
+        cleaningFeeCentavos: unit.cleaning_fee_centavos,
+        extraGuestFeePerNightCentavos: unit.extra_guest_fee_centavos,
+        guestCount: nextGuestCount,
+        pricingTiers: unit.pricing_tiers,
+        discountCentavos: parsed.data.discount_centavos ?? b.discount_centavos,
+        taxCentavos: parsed.data.tax_centavos ?? b.tax_centavos,
+      });
+      b.nightly_rate_snapshot_centavos = quote.nightlyRateSnapshotCentavos;
+      b.nights_subtotal_centavos = quote.nightsSubtotalCentavos;
+      b.cleaning_fee_centavos = quote.cleaningFeeCentavos;
+      b.extra_guest_fee_centavos = quote.extraGuestFeeCentavos;
+      b.discount_centavos = quote.discountCentavos;
+      b.tax_centavos = quote.taxCentavos;
+      b.total_amount_centavos = quote.totalAmountCentavos;
+    }
 
     b.property_id = unit.property_id;
     b.rentable_unit_id = nextUnitId;
     b.check_in_date = nextCheckIn;
     b.check_out_date = nextCheckOut;
-    b.nights = quote.nights;
+    b.nights = nights;
     b.guest_count = nextGuestCount;
-    b.nightly_rate_snapshot_centavos = quote.nightlyRateSnapshotCentavos;
-    b.nights_subtotal_centavos = quote.nightsSubtotalCentavos;
-    b.cleaning_fee_centavos = quote.cleaningFeeCentavos;
-    b.extra_guest_fee_centavos = quote.extraGuestFeeCentavos;
-    b.discount_centavos = quote.discountCentavos;
-    b.tax_centavos = quote.taxCentavos;
-    b.total_amount_centavos = quote.totalAmountCentavos;
     if (parsed.data.deposit_required_centavos !== undefined) {
       b.deposit_required_centavos = parsed.data.deposit_required_centavos;
     }
@@ -198,22 +250,53 @@ export async function PATCH(
     return apiError(400, "VALIDATION_ERROR", "check_out_date must be after check_in_date.");
   }
 
-  const pricingChanged =
-    parsed.data.rentable_unit_id !== undefined ||
-    parsed.data.check_in_date !== undefined ||
-    parsed.data.check_out_date !== undefined ||
-    parsed.data.discount_centavos !== undefined ||
-    parsed.data.tax_centavos !== undefined;
+  if (parsed.data.guest_name !== undefined) {
+    const { error: guestUpdateErr } = await supabase
+      .from("guests")
+      .update({ full_name: parsed.data.guest_name.trim() })
+      .eq("id", before.guest_id);
+    if (guestUpdateErr) return mapDbError(guestUpdateErr);
+  }
 
   const updatePayload: Record<string, unknown> = { ...parsed.data };
   delete updatePayload.extend_hold_hours;
+  delete updatePayload.guest_name;
   if (parsed.data.extend_hold_hours !== undefined && before.status === "pending") {
     updatePayload.hold_expires_at = new Date(
       Date.now() + parsed.data.extend_hold_hours * 3600_000
     ).toISOString();
   }
 
-  if (pricingChanged || parsed.data.guest_count !== undefined) {
+  const needsUnitLookup =
+    parsed.data.rentable_unit_id !== undefined ||
+    parsed.data.guest_count !== undefined ||
+    (parsed.data.total_amount_centavos === undefined &&
+      (parsed.data.check_in_date !== undefined ||
+        parsed.data.check_out_date !== undefined ||
+        parsed.data.discount_centavos !== undefined ||
+        parsed.data.tax_centavos !== undefined));
+
+  if (parsed.data.total_amount_centavos !== undefined) {
+    if (parsed.data.rentable_unit_id !== undefined) {
+      const { data: unit } = await supabase
+        .from("rentable_units")
+        .select("property_id, max_guests")
+        .eq("id", nextUnitId)
+        .single();
+      if (!unit) return apiError(404, "NOT_FOUND", "Rentable unit not found.");
+      updatePayload.property_id = unit.property_id;
+    }
+    const nights = countNights(nextCheckIn, nextCheckOut);
+    updatePayload.nightly_rate_snapshot_centavos = Math.round(
+      parsed.data.total_amount_centavos / nights
+    );
+    updatePayload.nights_subtotal_centavos = parsed.data.total_amount_centavos;
+    updatePayload.cleaning_fee_centavos = 0;
+    updatePayload.extra_guest_fee_centavos = 0;
+    updatePayload.discount_centavos = 0;
+    updatePayload.tax_centavos = 0;
+    updatePayload.total_amount_centavos = parsed.data.total_amount_centavos;
+  } else if (needsUnitLookup) {
     const [{ data: unit }, { data: settingsRow }] = await Promise.all([
       supabase.from("rentable_units").select("*").eq("id", nextUnitId).single(),
       supabase.from("system_settings").select("*").eq("id", 1).maybeSingle(),
@@ -251,11 +334,36 @@ export async function PATCH(
     updatePayload.total_amount_centavos = quote.totalAmountCentavos;
   }
 
+  // Keep payment_status consistent whenever total or deposit changed
+  if (
+    updatePayload.total_amount_centavos !== undefined ||
+    updatePayload.deposit_required_centavos !== undefined
+  ) {
+    const { data: txs } = await supabase
+      .from("payment_transactions")
+      .select("entry_type, amount_centavos, verification_status")
+      .eq("booking_id", bookingId);
+    const derived = derivePaymentStatus({
+      totalAmountCentavos: Number(
+        updatePayload.total_amount_centavos ?? before.total_amount_centavos
+      ),
+      depositRequiredCentavos: Number(
+        updatePayload.deposit_required_centavos ?? before.deposit_required_centavos
+      ),
+      paymentDeadline: (updatePayload.payment_deadline as string | null) ?? before.payment_deadline,
+      bookingStatus: before.status,
+      transactions: txs ?? [],
+    });
+    updatePayload.payment_status = derived.paymentStatus;
+  }
+
   const { data, error } = await supabase
     .from("bookings")
     .update(updatePayload)
     .eq("id", bookingId)
-    .select("*")
+    .select(
+      "*, property:properties(id, code, name), rentable_unit:rentable_units(id, code, name), guest:guests(id, full_name, email, phone)"
+    )
     .single();
 
   if (error) return mapDbError(error);
@@ -270,4 +378,77 @@ export async function PATCH(
   });
 
   return ok(data);
+}
+
+export async function DELETE(
+  _request: NextRequest,
+  context: { params: Promise<{ bookingId: string }> }
+) {
+  const { bookingId } = await context.params;
+
+  if (isDemoMode()) {
+    const db = readDemoDb();
+    const b = db.bookings.find((x) => x.id === bookingId);
+    if (!b) return apiError(404, "NOT_FOUND", "Booking not found.");
+
+    const hasPayments = db.payments.some((p) => p.booking_id === bookingId);
+    if (hasPayments) {
+      b.status = "cancelled";
+      b.cancelled_at = new Date().toISOString();
+      b.cancellation_reason = "Deleted by owner (payments preserved)";
+    } else {
+      db.bookings = db.bookings.filter((x) => x.id !== bookingId);
+    }
+    writeDemoDb(db);
+    return ok({ deleted: true, id: bookingId, preserved_payments: hasPayments });
+  }
+
+  const auth = await requireAuth("bookings:write");
+  if ("response" in auth) return auth.response;
+
+  const { supabase, staff } = auth.ctx;
+  const [{ data: before }, { count: paymentsCount }] = await Promise.all([
+    supabase.from("bookings").select("*").eq("id", bookingId).single(),
+    supabase
+      .from("payment_transactions")
+      .select("id", { count: "exact", head: true })
+      .eq("booking_id", bookingId),
+  ]);
+
+  if (!before) return apiError(404, "NOT_FOUND", "Booking not found.");
+
+  // If historical payment ledger rows reference this booking, cancel to release calendar lock without breaking FK RESTRICT.
+  if ((paymentsCount ?? 0) > 0) {
+    const { error: cancelErr } = await supabase
+      .from("bookings")
+      .update({
+        status: "cancelled",
+        cancelled_at: new Date().toISOString(),
+        cancellation_reason: "Deleted by owner (historical payments preserved)",
+      })
+      .eq("id", bookingId);
+    if (cancelErr) return mapDbError(cancelErr);
+
+    await writeAuditLog(supabase, {
+      actorId: staff.id,
+      action: "booking.cancelled_on_delete",
+      entityType: "booking",
+      entityId: bookingId,
+      beforeData: before,
+    });
+    return ok({ deleted: true, id: bookingId, preserved_payments: true });
+  }
+
+  const { error } = await supabase.from("bookings").delete().eq("id", bookingId);
+  if (error) return mapDbError(error);
+
+  await writeAuditLog(supabase, {
+    actorId: staff.id,
+    action: "booking.deleted",
+    entityType: "booking",
+    entityId: bookingId,
+    beforeData: before,
+  });
+
+  return ok({ deleted: true, id: bookingId, preserved_payments: false });
 }

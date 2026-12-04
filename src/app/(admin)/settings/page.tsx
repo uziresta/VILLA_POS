@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { CalendarDays, Plus, Save, Trash2 } from "lucide-react";
+import { getManilaTodayIso } from "@/lib/money";
 import type { PeakDateRange, SystemSettings } from "@/lib/types";
 
 export default function SettingsPage() {
@@ -24,7 +25,7 @@ export default function SettingsPage() {
   }, []);
 
   function addPeakRange() {
-    const today = new Date().toISOString().slice(0, 10);
+    const today = getManilaTodayIso();
     setPeakDates([
       ...peakDates,
       { label: "Holiday / Peak", start_date: today, end_date: today },

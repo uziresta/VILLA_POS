@@ -1,118 +1,105 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
-import { Download, FileText, Plus, RefreshCw } from "lucide-react";
-import { downloadCsv } from "@/lib/csv";
-import { formatPhp, pesosToCentavos } from "@/lib/money";
-import { BookingReceiptModal } from "@/components/BookingReceiptModal";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { Download, Pencil, Plus, Trash2 } from "lucide-react";
 import { EditBookingModal } from "@/components/EditBookingModal";
-import { QuickPaymentModal } from "@/components/QuickPaymentModal";
-import { BookingStatusBadge, PaymentStatusBadge } from "@/components/StatusBadge";
 import {
   AlertBanner,
   BTN_PRIMARY,
   BTN_SECONDARY,
   Card,
+  EmptyState,
+  INPUT_CLASS,
   PageHeader,
 } from "@/components/ui";
-import type { Booking, BookingStatus, Guest, PaymentTransaction, Property } from "@/lib/types";
+import { downloadCsv } from "@/lib/csv";
+import { addIsoDays, formatPhp, getManilaTodayIso, pesosToCentavos } from "@/lib/money";
+import type { Booking, Property } from "@/lib/types";
 
 export default function BookingsPage() {
+  const today = getManilaTodayIso();
   const [bookings, setBookings] = useState<Booking[]>([]);
-  const [payments, setPayments] = useState<PaymentTransaction[]>([]);
   const [properties, setProperties] = useState<Property[]>([]);
-  const [guests, setGuests] = useState<Guest[]>([]);
-  const [statusFilter, setStatusFilter] = useState("");
+  const [villaFilter, setVillaFilter] = useState<string>("all");
   const [showForm, setShowForm] = useState(false);
-  const [slipBooking, setSlipBooking] = useState<Booking | null>(null);
-  const [payBooking, setPayBooking] = useState<Booking | null>(null);
   const [editBooking, setEditBooking] = useState<Booking | null>(null);
-  const [cancelBooking, setCancelBooking] = useState<Booking | null>(null);
-  const [cancelling, setCancelling] = useState(false);
+  const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [quoteInfo, setQuoteInfo] = useState<{
-    available: boolean;
-    totalCentavos: number;
-    nights: number;
-    appliedTierLabel: string | null;
-  } | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [conflictWarning, setConflictWarning] = useState<string | null>(null);
 
-  const [guestMode, setGuestMode] = useState<"new" | "existing">("new");
   const [form, setForm] = useState({
     rentable_unit_id: "",
-    guest_id: "",
-    new_guest_name: "",
-    new_guest_phone: "",
-    status: "pending",
-    source: "facebook",
-    check_in_date: "",
-    check_out_date: "",
-    guest_count: "10",
-    selected_tier_label: "",
-    discount_php: "0",
-    deposit_php: "0",
-    paid_now_php: "",
-    paid_now_method: "gcash",
-    paid_now_ref: "",
-    early_late_note: "",
-    special_requests: "",
+    guest_name: "",
+    check_in_date: today,
+    check_out_date: addIsoDays(today, 1),
+    price_php: "",
+    notes: "",
   });
 
-  // Pre-fill from Calendar "Book This Date" link or "+ New Booking" button
+  const allUnits = useMemo(
+    () =>
+      properties
+        .filter((p) => p.is_active)
+        .flatMap((p) =>
+          (p.rentable_units ?? [])
+            .filter((u) => u.is_active)
+            .map((u) => ({
+              ...u,
+              propertyName: p.name,
+              isGold: p.name.toLowerCase().includes("gold") || u.name.toLowerCase().includes("gold"),
+            }))
+        ),
+    [properties]
+  );
+
+  // Pre-fill from Calendar "Book" link or Header "+ New Booking"
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     if (params.get("new") === "1") {
       setShowForm(true);
       const unitId = params.get("unit_id") ?? "";
       const checkIn = params.get("check_in") ?? "";
-      let checkOut = "";
-      if (checkIn && /^\d{4}-\d{2}-\d{2}$/.test(checkIn)) {
-        const d = new Date(`${checkIn}T00:00:00Z`);
-        d.setUTCDate(d.getUTCDate() + 1);
-        checkOut = d.toISOString().slice(0, 10);
+      if (unitId || checkIn) {
+        setForm((prev) => ({
+          ...prev,
+          ...(unitId ? { rentable_unit_id: unitId } : {}),
+          ...(checkIn && /^\d{4}-\d{2}-\d{2}$/.test(checkIn)
+            ? { check_in_date: checkIn, check_out_date: addIsoDays(checkIn, 1) }
+            : {}),
+        }));
       }
-      setForm((prev) => ({
-        ...prev,
-        ...(unitId ? { rentable_unit_id: unitId } : {}),
-        ...(checkIn ? { check_in_date: checkIn, check_out_date: checkOut } : {}),
-      }));
     }
   }, []);
 
+  // Default villa selection once units load
+  useEffect(() => {
+    if (!form.rentable_unit_id && allUnits.length > 0) {
+      setForm((prev) => ({ ...prev, rentable_unit_id: allUnits[0].id }));
+    }
+  }, [allUnits, form.rentable_unit_id]);
+
   const load = useCallback(async () => {
     setError(null);
-    const qs = statusFilter ? `?status=${statusFilter}` : "";
-    const [bRes, pRes, gRes, payRes] = await Promise.all([
+    const qs = villaFilter !== "all" ? `?unit_id=${villaFilter}` : "";
+    const [bRes, pRes] = await Promise.all([
       fetch(`/api/v1/bookings${qs}`),
       fetch("/api/v1/properties?include_units=true"),
-      fetch("/api/v1/guests?page_size=100"),
-      fetch("/api/v1/payments?page_size=200"),
     ]);
-    const [bJson, pJson, gJson, payJson] = await Promise.all([
-      bRes.json(),
-      pRes.json(),
-      gRes.json(),
-      payRes.json(),
-    ]);
+    const [bJson, pJson] = await Promise.all([bRes.json(), pRes.json()]);
     if (!bRes.ok) {
       setError(bJson?.error?.message ?? "Failed to load bookings");
       return;
     }
     setBookings(bJson.data ?? []);
     setProperties(pJson.data ?? []);
-    setGuests(gJson.data ?? []);
-    setPayments(payJson.data ?? []);
-  }, [statusFilter]);
+  }, [villaFilter]);
 
   useEffect(() => {
     load();
   }, [load]);
 
-  const allUnits = properties.flatMap((p) =>
-    (p.rentable_units ?? []).map((u) => ({ ...u, propertyName: p.name }))
-  );
-
-  // Auto-check availability & live pax-tier price whenever villa, dates, or pax change
+  // Live overlap check while filling the form
   useEffect(() => {
     if (
       !showForm ||
@@ -121,639 +108,386 @@ export default function BookingsPage() {
       !form.check_out_date ||
       form.check_out_date <= form.check_in_date
     ) {
-      setQuoteInfo(null);
+      setConflictWarning(null);
       return;
     }
     let cancelled = false;
     fetch(
-      `/api/v1/availability/check?unit_id=${form.rentable_unit_id}&check_in=${form.check_in_date}&check_out=${form.check_out_date}&guest_count=${form.guest_count || 10}`
+      `/api/v1/availability/check?unit_id=${form.rentable_unit_id}&check_in=${form.check_in_date}&check_out=${form.check_out_date}`
     )
       .then((res) => res.json().then((json) => ({ ok: res.ok, json })))
       .then(({ ok, json }) => {
         if (!cancelled && ok && json.data) {
-          setQuoteInfo({
-            available: json.data.available,
-            totalCentavos: json.data.quote.totalAmountCentavos,
-            nights: json.data.quote.nights,
-            appliedTierLabel: json.data.quote.appliedTierLabel ?? null,
-          });
+          setConflictWarning(
+            json.data.available
+              ? null
+              : "Those dates overlap an existing booking or block on this villa."
+          );
         }
       })
       .catch(() => {});
     return () => {
       cancelled = true;
     };
-  }, [showForm, form.rentable_unit_id, form.check_in_date, form.check_out_date, form.guest_count]);
+  }, [showForm, form.rentable_unit_id, form.check_in_date, form.check_out_date]);
 
-  async function handleCreateBooking(e: React.FormEvent) {
-    e.preventDefault();
-    setError(null);
-
-    let guestId = form.guest_id;
-    if (guestMode === "new") {
-      if (!form.new_guest_name.trim() || !form.new_guest_phone.trim()) {
-        setError("Please enter the guest's name and phone number.");
-        return;
-      }
-      const gRes = await fetch("/api/v1/guests", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          full_name: form.new_guest_name.trim(),
-          phone: form.new_guest_phone.trim(),
-        }),
-      });
-      const gJson = await gRes.json();
-      if (!gRes.ok) {
-        setError(gJson?.error?.message ?? "Failed to create guest");
-        return;
-      }
-      guestId = gJson.data.id;
-    }
-
-    const res = await fetch("/api/v1/bookings", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "Idempotency-Key": crypto.randomUUID(),
-      },
-      body: JSON.stringify({
-        rentable_unit_id: form.rentable_unit_id,
-        guest_id: guestId,
-        status: form.status,
-        source: form.source,
-        check_in_date: form.check_in_date,
-        check_out_date: form.check_out_date,
-        guest_count: Number(form.guest_count),
-        selected_tier_label: form.selected_tier_label || null,
-        discount_centavos: pesosToCentavos(form.discount_php || "0"),
-        deposit_required_centavos: pesosToCentavos(form.deposit_php || "0"),
-        special_requests:
-          [form.early_late_note, form.special_requests].filter(Boolean).join(" | ") || null,
-      }),
-    });
-    const json = await res.json();
-    if (!res.ok) {
-      setError(json?.error?.message ?? "Failed to create booking");
-      return;
-    }
-
-    // 1-step optional downpayment logging right inside New Booking
-    const paidNowCentavos = form.paid_now_php.trim()
-      ? pesosToCentavos(form.paid_now_php)
-      : 0;
-    if (paidNowCentavos > 0 && json.data?.id) {
-      await fetch("/api/v1/payments", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          booking_id: json.data.id,
-          entry_type: "payment",
-          amount_centavos: paidNowCentavos,
-          payment_method: form.paid_now_method,
-          reference_number: form.paid_now_ref.trim() || null,
-          verification_status: "verified",
-          notes: "Initial downpayment recorded with booking",
-        }),
-      });
-    }
-
-    setShowForm(false);
-    setQuoteInfo(null);
+  function handleCheckInChange(nextIn: string) {
     setForm((prev) => ({
       ...prev,
-      new_guest_name: "",
-      new_guest_phone: "",
-      paid_now_php: "",
-      paid_now_ref: "",
-      early_late_note: "",
-      special_requests: "",
+      check_in_date: nextIn,
+      check_out_date:
+        nextIn && (!prev.check_out_date || prev.check_out_date <= nextIn)
+          ? addIsoDays(nextIn, 1)
+          : prev.check_out_date,
     }));
-    load();
   }
 
-  async function transitionStatus(
-    bookingId: string,
-    status: BookingStatus,
-    reason?: string
-  ) {
+  async function handleCreate(e: React.FormEvent) {
+    e.preventDefault();
     setError(null);
-    const res = await fetch(`/api/v1/bookings/${bookingId}/transition`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ status, ...(reason ? { reason } : {}) }),
-    });
-    const json = await res.json();
-    if (!res.ok) {
-      setError(json?.error?.message ?? "Status transition failed");
+    setNotice(null);
+
+    if (!form.rentable_unit_id) {
+      setError("Please select a villa.");
       return;
     }
-    load();
-  }
-
-  function requestCancelBooking(b: Booking) {
-    const netPaid = getNetPaidCentavos(b.id);
-    if (netPaid > 0) {
-      setCancelBooking(b);
-    } else {
-      transitionStatus(b.id, "cancelled", "Cancelled by owner");
+    if (!form.guest_name.trim()) {
+      setError("Please enter the guest name.");
+      return;
     }
-  }
+    if (!form.check_in_date || !form.check_out_date || form.check_out_date <= form.check_in_date) {
+      setError("Check-out date must be after check-in date.");
+      return;
+    }
 
-  async function confirmPaidCancellation(mode: "forfeit" | "refund") {
-    if (!cancelBooking) return;
-    setCancelling(true);
-    setError(null);
+    let priceCentavos = 0;
     try {
-      const paidCentavos = getNetPaidCentavos(cancelBooking.id);
-      if (mode === "refund" && paidCentavos > 0) {
-        const payRes = await fetch("/api/v1/payments", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            booking_id: cancelBooking.id,
-            entry_type: "refund",
-            amount_centavos: paidCentavos,
-            payment_method: "gcash",
-            verification_status: "verified",
-            notes: "Full refund on booking cancellation",
-          }),
-        });
-        if (!payRes.ok) {
-          const pj = await payRes.json().catch(() => null);
-          throw new Error(pj?.error?.message ?? "Failed to log refund");
-        }
+      priceCentavos = pesosToCentavos(form.price_php);
+      if (priceCentavos < 0) throw new Error("Booking price cannot be negative.");
+    } catch {
+      setError("Please enter a valid booking price in PHP (e.g. 15000).");
+      return;
+    }
+
+    setSaving(true);
+    try {
+      const res = await fetch("/api/v1/bookings", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "Idempotency-Key": crypto.randomUUID(),
+        },
+        body: JSON.stringify({
+          rentable_unit_id: form.rentable_unit_id,
+          guest_name: form.guest_name.trim(),
+          status: "confirmed",
+          source: "direct",
+          check_in_date: form.check_in_date,
+          check_out_date: form.check_out_date,
+          guest_count: 1,
+          total_amount_centavos: priceCentavos,
+          special_requests: form.notes.trim() || null,
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok) {
+        setError(json?.error?.message ?? "Failed to create booking");
+        return;
       }
-      await transitionStatus(
-        cancelBooking.id,
-        "cancelled",
-        mode === "refund"
-          ? "Cancelled — downpayment refunded"
-          : "Cancelled — downpayment forfeited"
+
+      setNotice(
+        `Saved booking for ${form.guest_name.trim()} (${form.check_in_date} → ${form.check_out_date}). Calendar & Analytics updated.`
       );
-      setCancelBooking(null);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Cancellation failed");
+      setForm((prev) => ({
+        ...prev,
+        guest_name: "",
+        price_php: "",
+        notes: "",
+      }));
+      setShowForm(false);
+      await load();
     } finally {
-      setCancelling(false);
+      setSaving(false);
     }
   }
 
-  async function expireHolds() {
-    await fetch("/api/v1/bookings/expire-holds", { method: "POST" });
-    load();
+  async function handleQuickDelete(b: Booking) {
+    if (!window.confirm(`Delete booking for ${b.guest?.full_name ?? "Guest"} (${b.check_in_date} → ${b.check_out_date})?`)) {
+      return;
+    }
+    setError(null);
+    const res = await fetch(`/api/v1/bookings/${b.id}`, { method: "DELETE" });
+    const json = await res.json().catch(() => null);
+    if (!res.ok) {
+      setError(json?.error?.message ?? "Failed to delete booking");
+      return;
+    }
+    await load();
   }
 
-  function exportBookingsCsv() {
+  function exportCsv() {
     downloadCsv(
-      `villa-pos-bookings-${new Date().toISOString().slice(0, 10)}.csv`,
-      ["Ref", "Guest", "Property", "Unit", "Check-in", "Check-out", "Nights", "Guests", "Source", "Total (PHP)", "Status", "Payment Status"],
+      `villa-pos-bookings-${today}.csv`,
+      ["Ref", "Villa", "Guest", "Check-in", "Check-out", "Nights", "Price (PHP)", "Notes"],
       bookings.map((b) => [
         b.booking_ref,
+        b.property?.name ?? b.rentable_unit?.name ?? "",
         b.guest?.full_name ?? "",
-        b.property?.name ?? "",
-        b.rentable_unit?.name ?? "",
         b.check_in_date,
         b.check_out_date,
         b.nights,
-        b.guest_count,
-        b.source,
         (b.total_amount_centavos / 100).toFixed(2),
-        b.status,
-        b.payment_status,
+        b.special_requests ?? "",
       ])
     );
   }
 
-  function getNetPaidCentavos(bookingId: string): number {
-    return payments
-      .filter((p) => p.booking_id === bookingId && p.verification_status === "verified")
-      .reduce((sum, p) => {
-        if (p.entry_type === "payment") return sum + p.amount_centavos;
-        if (p.entry_type === "refund") return sum - p.amount_centavos;
-        return sum + p.amount_centavos;
-      }, 0);
-  }
+  const totalRevenue = bookings.reduce((s, b) => s + b.total_amount_centavos, 0);
 
   return (
     <div className="space-y-6">
       <PageHeader
         title="Bookings"
-        description="1-step manual reservations, rescheduling, payment collection, and FB booking slips."
+        description={`${bookings.length} booking(s) · Total ${formatPhp(totalRevenue)}`}
         actions={
           <>
-            <button type="button" onClick={exportBookingsCsv} className={BTN_SECONDARY}>
+            <button type="button" onClick={exportCsv} className={BTN_SECONDARY}>
               <Download className="h-3.5 w-3.5" aria-hidden="true" /> Export CSV
-            </button>
-            <button type="button" onClick={expireHolds} className={BTN_SECONDARY}>
-              <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" /> Sweep Holds
             </button>
             <button
               type="button"
               onClick={() => setShowForm((v) => !v)}
               className={BTN_PRIMARY}
             >
-              <Plus className="h-3.5 w-3.5" aria-hidden="true" /> New Booking
+              <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+              {showForm ? "Close Form" : "New Booking"}
             </button>
           </>
         }
       />
 
       {error && <AlertBanner variant="error" message={error} />}
+      {notice && <AlertBanner variant="success" message={notice} />}
 
+      {/* 1-Step Minimal Booking Form */}
       {showForm && (
-        <form
-          onSubmit={handleCreateBooking}
-          className="grid gap-3 rounded-xl border border-slate-200 bg-white p-5 sm:grid-cols-3"
-        >
-          <div className="flex flex-wrap items-center justify-between gap-2 sm:col-span-3">
-            <span className="text-sm font-semibold text-slate-900">
-              1-Step Fast Booking (2:00 PM Check-in / 11:00 AM Check-out)
-            </span>
-            <div className="inline-flex rounded-lg border border-slate-200 bg-slate-50 p-0.5 text-xs">
-              <button
-                type="button"
-                onClick={() => setGuestMode("new")}
-                className={`rounded-md px-2.5 py-1 font-semibold ${
-                  guestMode === "new" ? "bg-white text-emerald-700 shadow-xs" : "text-slate-500"
-                }`}
-              >
-                New Guest
-              </button>
-              <button
-                type="button"
-                onClick={() => setGuestMode("existing")}
-                className={`rounded-md px-2.5 py-1 font-semibold ${
-                  guestMode === "existing" ? "bg-white text-emerald-700 shadow-xs" : "text-slate-500"
-                }`}
-              >
-                Repeat Guest
-              </button>
-            </div>
-          </div>
-
-          <select
-            required
-            value={form.rentable_unit_id}
-            onChange={(e) => setForm({ ...form, rentable_unit_id: e.target.value })}
-            className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
-          >
-            <option value="">Select Villa...</option>
-            {allUnits.map((u) => (
-              <option key={u.id} value={u.id}>
-                {u.name} (Max {u.max_guests} pax)
-              </option>
-            ))}
-          </select>
-
-          {guestMode === "new" ? (
-            <>
-              <input
-                required
-                placeholder="Guest Full Name (from FB)"
-                value={form.new_guest_name}
-                onChange={(e) => setForm({ ...form, new_guest_name: e.target.value })}
-                className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
-              />
-              <input
-                required
-                placeholder="Guest Phone (e.g. 0917...)"
-                value={form.new_guest_phone}
-                onChange={(e) => setForm({ ...form, new_guest_phone: e.target.value })}
-                className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
-              />
-            </>
-          ) : (
-            <>
-              <select
-                required
-                value={form.guest_id}
-                onChange={(e) => setForm({ ...form, guest_id: e.target.value })}
-                className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
-              >
-                <option value="">Select Repeat Guest...</option>
-                {guests.map((g) => (
-                  <option key={g.id} value={g.id}>
-                    {g.full_name} ({g.phone || g.email})
-                  </option>
-                ))}
-              </select>
-              <select
-                value={form.source}
-                onChange={(e) => setForm({ ...form, source: e.target.value })}
-                className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
-              >
-                <option value="facebook">Facebook</option>
-                <option value="direct">Direct</option>
-                <option value="walk_in">Walk-in</option>
-                <option value="phone">Phone</option>
-              </select>
-            </>
-          )}
-          <input
-            required
-            type="date"
-            title="Check-in (2:00 PM)"
-            value={form.check_in_date}
-            onChange={(e) => {
-              const nextIn = e.target.value;
-              let nextOut = form.check_out_date;
-              if (nextIn && (!nextOut || nextOut <= nextIn)) {
-                const d = new Date(`${nextIn}T00:00:00Z`);
-                d.setUTCDate(d.getUTCDate() + 1);
-                nextOut = d.toISOString().slice(0, 10);
-              }
-              setForm({ ...form, check_in_date: nextIn, check_out_date: nextOut });
-            }}
-            className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
-          />
-          <input
-            required
-            type="date"
-            title="Check-out (11:00 AM)"
-            value={form.check_out_date}
-            onChange={(e) => setForm({ ...form, check_out_date: e.target.value })}
-            className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
-          />
-          <input
-            required
-            type="number"
-            min={1}
-            placeholder="Guests"
-            value={form.guest_count}
-            onChange={(e) => setForm({ ...form, guest_count: e.target.value })}
-            className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
-          />
-          <select
-            value={form.status}
-            onChange={(e) => setForm({ ...form, status: e.target.value })}
-            className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
-          >
-            <option value="pending">Pending Hold (24h)</option>
-            <option value="confirmed">Confirmed</option>
-          </select>
-          {(() => {
-            const chosenUnit = allUnits.find((u) => u.id === form.rentable_unit_id);
-            const tiers = chosenUnit?.pricing_tiers ?? [];
-            if (tiers.length === 0) return null;
-            return (
-              <select
-                value={form.selected_tier_label}
-                onChange={(e) =>
-                  setForm({ ...form, selected_tier_label: e.target.value })
-                }
-                className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
-              >
-                <option value="">Room Package: Auto (by pax)</option>
-                {tiers.map((t) => (
-                  <option key={t.label} value={t.label}>
-                    {t.label}
-                    {t.rooms_included ? ` (${t.rooms_included} Rooms Open)` : ""}
-                  </option>
-                ))}
-              </select>
-            );
-          })()}
-          <input
-            placeholder="Discount (PHP, optional)"
-            value={form.discount_php}
-            onChange={(e) => setForm({ ...form, discount_php: e.target.value })}
-            className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
-          />
-          <input
-            placeholder="Required Deposit (PHP)"
-            value={form.deposit_php}
-            onChange={(e) => setForm({ ...form, deposit_php: e.target.value })}
-            className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
-          />
-          <select
-            value={form.source}
-            onChange={(e) => setForm({ ...form, source: e.target.value })}
-            className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
-          >
-            <option value="facebook">Source: Facebook</option>
-            <option value="direct">Source: Direct</option>
-            <option value="walk_in">Source: Walk-in</option>
-            <option value="phone">Source: Phone</option>
-          </select>
-
-          {/* Optional 1-Step Downpayment Received Now */}
-          <div className="grid gap-3 rounded-xl border border-emerald-200 bg-emerald-50/50 p-3 sm:col-span-3 sm:grid-cols-3">
-            <div className="sm:col-span-3 text-xs font-semibold text-emerald-900">
-              Downpayment Received Now (Optional — log booking + payment in 1 step)
-            </div>
-            <input
-              placeholder="Amount Received (PHP, e.g. 5000)"
-              value={form.paid_now_php}
-              onChange={(e) =>
-                setForm({
-                  ...form,
-                  paid_now_php: e.target.value,
-                  ...(e.target.value.trim() ? { status: "confirmed" } : {}),
-                })
-              }
-              className="rounded-lg border border-emerald-200 bg-white px-3 py-2 text-sm"
-            />
-            <select
-              value={form.paid_now_method}
-              onChange={(e) => setForm({ ...form, paid_now_method: e.target.value })}
-              className="rounded-lg border border-emerald-200 bg-white px-3 py-2 text-sm"
-            >
-              <option value="gcash">GCash</option>
-              <option value="bank_transfer">Bank Transfer</option>
-              <option value="maya">Maya</option>
-              <option value="cash">Cash</option>
-            </select>
-            <input
-              placeholder="Ref # (optional)"
-              value={form.paid_now_ref}
-              onChange={(e) => setForm({ ...form, paid_now_ref: e.target.value })}
-              className="rounded-lg border border-emerald-200 bg-white px-3 py-2 text-sm"
-            />
-          </div>
-
-          <input
-            placeholder="Early Check-in / Late Check-out note (optional)"
-            value={form.early_late_note}
-            onChange={(e) => setForm({ ...form, early_late_note: e.target.value })}
-            className="rounded-lg border border-slate-300 px-3 py-2 text-sm sm:col-span-3"
-          />
-          {form.rentable_unit_id &&
-            form.check_out_date &&
-            bookings.some(
-              (b) =>
-                b.rentable_unit_id === form.rentable_unit_id &&
-                b.check_in_date === form.check_out_date &&
-                (b.status === "pending" || b.status === "confirmed" || b.status === "checked_in")
-            ) && (
-              <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-medium text-amber-800 sm:col-span-3">
-                Same-Day Turnover Notice: Another guest checks in at 2:00 PM on {form.check_out_date}. Keep check-out strictly at 11:00 AM (no late checkout).
+        <Card className="p-5">
+          <form onSubmit={handleCreate} className="space-y-4">
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              <div>
+                <label className="mb-1 block text-xs font-medium text-zinc-600">Villa</label>
+                <select
+                  required
+                  value={form.rentable_unit_id}
+                  onChange={(e) => setForm({ ...form, rentable_unit_id: e.target.value })}
+                  className={INPUT_CLASS}
+                >
+                  <option value="">Select Villa...</option>
+                  {allUnits.map((u) => (
+                    <option key={u.id} value={u.id}>
+                      {u.propertyName}
+                    </option>
+                  ))}
+                </select>
               </div>
-            )}
 
-          {quoteInfo && (
-            <div
-              className={`rounded-lg px-3 py-2 text-xs font-medium sm:col-span-3 ${
-                quoteInfo.available
-                  ? "bg-emerald-50 text-emerald-800"
-                  : "bg-rose-50 text-rose-700"
-              }`}
-            >
-              {quoteInfo.available
-                ? `Available! ${quoteInfo.nights} night(s)${quoteInfo.appliedTierLabel ? ` (${quoteInfo.appliedTierLabel})` : ""} — Estimated Total: ${formatPhp(Math.max(0, quoteInfo.totalCentavos - (Number(form.discount_php) > 0 ? Math.round(Number(form.discount_php) * 100) : 0)))}${Number(form.discount_php) > 0 ? ` (includes -₱${form.discount_php} discount)` : ""}`
-                : "Conflict detected: selected unit is not available for those dates."}
+              <div>
+                <label className="mb-1 block text-xs font-medium text-zinc-600">Guest Name</label>
+                <input
+                  required
+                  placeholder="e.g. Maria Santos"
+                  value={form.guest_name}
+                  onChange={(e) => setForm({ ...form, guest_name: e.target.value })}
+                  className={INPUT_CLASS}
+                />
+              </div>
+
+              <div>
+                <label className="mb-1 block text-xs font-medium text-zinc-600">
+                  Booking Price (PHP)
+                </label>
+                <input
+                  required
+                  inputMode="decimal"
+                  placeholder="e.g. 15000"
+                  value={form.price_php}
+                  onChange={(e) => setForm({ ...form, price_php: e.target.value })}
+                  className={`${INPUT_CLASS} font-semibold tabular-nums`}
+                />
+              </div>
+
+              <div>
+                <label className="mb-1 block text-xs font-medium text-zinc-600">Check-in Date</label>
+                <input
+                  required
+                  type="date"
+                  value={form.check_in_date}
+                  onChange={(e) => handleCheckInChange(e.target.value)}
+                  className={`${INPUT_CLASS} tabular-nums`}
+                />
+              </div>
+
+              <div>
+                <label className="mb-1 block text-xs font-medium text-zinc-600">Check-out Date</label>
+                <input
+                  required
+                  type="date"
+                  min={form.check_in_date ? addIsoDays(form.check_in_date, 1) : undefined}
+                  value={form.check_out_date}
+                  onChange={(e) => setForm({ ...form, check_out_date: e.target.value })}
+                  className={`${INPUT_CLASS} tabular-nums`}
+                />
+              </div>
+
+              <div>
+                <label className="mb-1 block text-xs font-medium text-zinc-600">
+                  Notes (optional)
+                </label>
+                <input
+                  placeholder="Optional notes"
+                  value={form.notes}
+                  onChange={(e) => setForm({ ...form, notes: e.target.value })}
+                  className={INPUT_CLASS}
+                />
+              </div>
             </div>
-          )}
 
-          <div className="flex gap-2 sm:col-span-3">
-            <button
-              type="submit"
-              className="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-700"
-            >
-              Create Booking
-            </button>
-            <button
-              type="button"
-              onClick={() => setShowForm(false)}
-              className="rounded-lg border border-slate-200 px-4 py-2 text-sm text-slate-600"
-            >
-              Cancel
-            </button>
-          </div>
-        </form>
+            {conflictWarning && <AlertBanner variant="warning" message={conflictWarning} />}
+
+            <div className="flex items-center justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setShowForm(false)}
+                className={BTN_SECONDARY}
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={saving || Boolean(conflictWarning)}
+                className={BTN_PRIMARY}
+              >
+                {saving ? "Saving..." : "Save Booking"}
+              </button>
+            </div>
+          </form>
+        </Card>
       )}
 
-      <div className="flex items-center gap-2">
-        <select
-          value={statusFilter}
-          onChange={(e) => setStatusFilter(e.target.value)}
-          className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm"
+      {/* Villa Filter Pills */}
+      <div className="inline-flex rounded-full border border-zinc-200 bg-white p-0.5 text-xs shadow-2xs">
+        <button
+          type="button"
+          onClick={() => setVillaFilter("all")}
+          className={`rounded-full px-3.5 py-1.5 font-semibold transition ${
+            villaFilter === "all"
+              ? "bg-zinc-900 text-white"
+              : "text-zinc-600 hover:text-zinc-900"
+          }`}
         >
-          <option value="">All Statuses</option>
-          <option value="inquiry">Inquiry</option>
-          <option value="pending">Pending</option>
-          <option value="confirmed">Confirmed</option>
-          <option value="checked_in">Checked-in</option>
-          <option value="checked_out">Checked-out</option>
-          <option value="cancelled">Cancelled</option>
-          <option value="no_show">No-show</option>
-        </select>
+          All Villas
+        </button>
+        {allUnits.map((u) => (
+          <button
+            key={u.id}
+            type="button"
+            onClick={() => setVillaFilter(u.id)}
+            className={`rounded-full px-3.5 py-1.5 font-semibold transition ${
+              villaFilter === u.id
+                ? u.isGold
+                  ? "bg-[#A16207] text-white"
+                  : "bg-[#0F766E] text-white"
+                : "text-zinc-600 hover:text-zinc-900"
+            }`}
+          >
+            {u.propertyName}
+          </button>
+        ))}
       </div>
 
+      {/* Bookings Table */}
       <Card className="overflow-hidden">
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-sm">
-            <thead className="border-b border-zinc-200/80 bg-[#F4F4F2] text-[11px] font-semibold uppercase tracking-wider text-zinc-500">
-              <tr>
-                <th className="px-4 py-2.5">Ref</th>
-                <th className="px-4 py-2.5">Guest</th>
-                <th className="px-4 py-2.5">Villa</th>
-                <th className="px-4 py-2.5">Stay</th>
-                <th className="px-4 py-2.5 text-right">Total</th>
-                <th className="px-4 py-2.5">Status</th>
-                <th className="px-4 py-2.5">Payment</th>
-                <th className="px-4 py-2.5 text-right">Actions</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-zinc-100">
-            {bookings.length === 0 ? (
-              <tr>
-                <td colSpan={8} className="px-4 py-8 text-center text-slate-400">
-                  No bookings found.
-                </td>
-              </tr>
-            ) : (
-              bookings.map((b) => (
-                <tr key={b.id} className="hover:bg-slate-50">
-                  <td className="px-4 py-3 font-mono text-xs font-semibold">
-                    {b.booking_ref}
-                  </td>
-                  <td className="px-4 py-3">{b.guest?.full_name ?? "—"}</td>
-                  <td className="px-4 py-3">
-                    <div className="font-medium text-slate-900">{b.property?.name}</div>
-                    <div className="text-xs text-slate-500">{b.rentable_unit?.name}</div>
-                  </td>
-                  <td className="px-4 py-3 text-xs text-slate-600">
-                    {b.check_in_date} → {b.check_out_date} ({b.nights}n)
-                  </td>
-                  <td className="px-4 py-3 font-medium">
-                    {formatPhp(b.total_amount_centavos)}
-                  </td>
-                  <td className="px-4 py-3">
-                    <BookingStatusBadge status={b.status} />
-                  </td>
-                  <td className="px-4 py-3">
-                    <PaymentStatusBadge status={b.payment_status} />
-                  </td>
-                  <td className="px-4 py-3">
-                    <div className="flex flex-wrap gap-1.5">
-                      <button
-                        type="button"
-                        onClick={() => setPayBooking(b)}
-                        className="rounded border border-emerald-200 bg-emerald-50 px-2 py-1 text-xs font-semibold text-emerald-700 hover:bg-emerald-100"
-                      >
-                        Pay
-                      </button>
-                      {(b.status === "inquiry" ||
-                        b.status === "pending" ||
-                        b.status === "confirmed") && (
-                        <button
-                          type="button"
-                          onClick={() => setEditBooking(b)}
-                          className="rounded border border-slate-200 bg-white px-2 py-1 text-xs font-medium text-slate-700 hover:bg-slate-100"
-                        >
-                          Edit
-                        </button>
-                      )}
-                      <button
-                        type="button"
-                        onClick={() => setSlipBooking(b)}
-                        className="inline-flex items-center gap-1 rounded border border-slate-200 bg-white px-2 py-1 text-xs font-medium text-slate-700 hover:bg-slate-100"
-                      >
-                        <FileText className="h-3 w-3" /> Slip
-                      </button>
-                      {(b.status === "inquiry" || b.status === "pending") && (
-                        <button
-                          onClick={() => transitionStatus(b.id, "confirmed")}
-                          className="rounded bg-emerald-600 px-2 py-1 text-xs font-medium text-white hover:bg-emerald-700"
-                        >
-                          Confirm
-                        </button>
-                      )}
-                      {(b.status === "inquiry" ||
-                        b.status === "pending" ||
-                        b.status === "confirmed") && (
-                        <button
-                          onClick={() => requestCancelBooking(b)}
-                          className="rounded border border-rose-200 px-2 py-1 text-xs font-medium text-rose-700 hover:bg-rose-50"
-                        >
-                          Cancel
-                        </button>
-                      )}
-                    </div>
-                  </td>
+        {bookings.length === 0 ? (
+          <div className="p-6">
+            <EmptyState
+              title="No bookings found"
+              description="Click New Booking above to add a stay for Gold Villa or Green Villa."
+            />
+          </div>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-sm">
+              <thead className="border-b border-zinc-200/80 bg-[#F4F4F2] text-[11px] font-semibold uppercase tracking-wider text-zinc-500">
+                <tr>
+                  <th className="px-4 py-2.5">Villa</th>
+                  <th className="px-4 py-2.5">Guest</th>
+                  <th className="px-4 py-2.5">Dates</th>
+                  <th className="px-4 py-2.5 text-right">Price</th>
+                  <th className="px-4 py-2.5">Notes</th>
+                  <th className="px-4 py-2.5 text-right">Actions</th>
                 </tr>
-              ))
-            )}
-          </tbody>
-        </table>
-        </div>
+              </thead>
+              <tbody className="divide-y divide-zinc-100">
+                {bookings.map((b) => {
+                  const villaName = b.property?.name ?? b.rentable_unit?.name ?? "Villa";
+                  const isGold = villaName.toLowerCase().includes("gold");
+                  return (
+                    <tr key={b.id} className="transition hover:bg-zinc-50/80">
+                      <td className="px-4 py-3">
+                        <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-zinc-800">
+                          <span
+                            className={`h-2.5 w-2.5 rounded-full ${
+                              isGold ? "bg-[#A16207]" : "bg-[#0F766E]"
+                            }`}
+                            aria-hidden="true"
+                          />
+                          {villaName}
+                        </span>
+                      </td>
+                      <td className="px-4 py-3">
+                        <div className="font-medium text-zinc-900">
+                          {b.guest?.full_name ?? "Guest"}
+                        </div>
+                        <div className="font-mono text-[11px] text-zinc-400">{b.booking_ref}</div>
+                      </td>
+                      <td className="tabular-nums px-4 py-3 text-xs text-zinc-700">
+                        {b.check_in_date} → {b.check_out_date}
+                        <span className="ml-1.5 text-zinc-400">({b.nights}n)</span>
+                      </td>
+                      <td className="tabular-nums px-4 py-3 text-right font-semibold text-zinc-900">
+                        {formatPhp(b.total_amount_centavos)}
+                      </td>
+                      <td className="max-w-[220px] truncate px-4 py-3 text-xs text-zinc-500">
+                        {b.special_requests || "—"}
+                      </td>
+                      <td className="px-4 py-3 text-right">
+                        <div className="inline-flex items-center gap-1">
+                          <button
+                            type="button"
+                            onClick={() => setEditBooking(b)}
+                            className="inline-flex items-center gap-1 rounded-md border border-zinc-200 px-2.5 py-1 text-xs font-medium text-zinc-700 hover:bg-zinc-100"
+                          >
+                            <Pencil className="h-3 w-3" aria-hidden="true" /> Edit
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleQuickDelete(b)}
+                            aria-label="Delete booking"
+                            className="rounded-md p-1.5 text-zinc-400 hover:bg-rose-50 hover:text-rose-600"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
       </Card>
 
-      {slipBooking && (
-        <BookingReceiptModal
-          booking={slipBooking}
-          onClose={() => setSlipBooking(null)}
-        />
-      )}
-      {payBooking && (
-        <QuickPaymentModal
-          booking={payBooking}
-          paidCentavos={getNetPaidCentavos(payBooking.id)}
-          onClose={() => setPayBooking(null)}
-          onSaved={load}
-        />
-      )}
       {editBooking && (
         <EditBookingModal
           booking={editBooking}
@@ -761,60 +495,6 @@ export default function BookingsPage() {
           onClose={() => setEditBooking(null)}
           onSaved={load}
         />
-      )}
-      {cancelBooking && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          onClick={() => !cancelling && setCancelBooking(null)}
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4"
-        >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-md space-y-4 rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl"
-          >
-            <div>
-              <h2 className="text-base font-bold text-slate-900">
-                Cancel Paid Booking ({cancelBooking.booking_ref})?
-              </h2>
-              <p className="mt-1 text-xs text-slate-600">
-                <strong>{cancelBooking.guest?.full_name ?? "This guest"}</strong> has already paid{" "}
-                <strong className="text-emerald-700">
-                  {formatPhp(getNetPaidCentavos(cancelBooking.id))}
-                </strong>
-                . How should we record this in Reports &amp; NOI?
-              </p>
-            </div>
-            <div className="grid gap-2 sm:grid-cols-2">
-              <button
-                type="button"
-                disabled={cancelling}
-                onClick={() => confirmPaidCancellation("forfeit")}
-                className="rounded-xl border border-amber-300 bg-amber-50 px-3 py-2.5 text-xs font-semibold text-amber-900 hover:bg-amber-100 disabled:opacity-50"
-              >
-                Keep Downpayment (Forfeited)
-              </button>
-              <button
-                type="button"
-                disabled={cancelling}
-                onClick={() => confirmPaidCancellation("refund")}
-                className="rounded-xl bg-rose-600 px-3 py-2.5 text-xs font-semibold text-white hover:bg-rose-700 disabled:opacity-50"
-              >
-                Log Full Refund &amp; Cancel
-              </button>
-            </div>
-            <div className="flex justify-end">
-              <button
-                type="button"
-                disabled={cancelling}
-                onClick={() => setCancelBooking(null)}
-                className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs text-slate-600 hover:bg-slate-50"
-              >
-                Nevermind
-              </button>
-            </div>
-          </div>
-        </div>
       )}
     </div>
   );

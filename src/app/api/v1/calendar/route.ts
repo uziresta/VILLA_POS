@@ -44,7 +44,7 @@ export async function GET(request: NextRequest) {
   let bookingsQuery = supabase
     .from("bookings")
     .select(
-      "id, booking_ref, property_id, rentable_unit_id, status, payment_status, source, check_in_date, check_out_date, nights, guest_count, total_amount_centavos, hold_expires_at, guest:guests(id, full_name, phone), rentable_unit:rentable_units(id, code, name), property:properties(id, code, name)"
+      "id, booking_ref, property_id, rentable_unit_id, status, payment_status, source, check_in_date, check_out_date, nights, guest_count, total_amount_centavos, hold_expires_at, special_requests, internal_notes, guest:guests(id, full_name, phone), rentable_unit:rentable_units(id, code, name), property:properties(id, code, name)"
     )
     .lt("check_in_date", end)
     .gt("check_out_date", start)

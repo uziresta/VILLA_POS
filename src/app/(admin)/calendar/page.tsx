@@ -7,12 +7,12 @@ import {
   CalendarPlus,
   ChevronLeft,
   ChevronRight,
-  Clock,
-  Sparkles,
+  Pencil,
   Trash2,
   X,
 } from "lucide-react";
-import { BookingStatusBadge } from "@/components/StatusBadge";
+import { EditBookingModal } from "@/components/EditBookingModal";
+import { addIsoDays, formatPhp, getManilaTodayIso } from "@/lib/money";
 import type { Booking, CalendarBlock, Property } from "@/lib/types";
 
 function getMonthBounds(ym: string) {
@@ -46,9 +46,13 @@ function formatLongDate(iso: string): string {
   }).format(new Date(Date.UTC(y, m - 1, d)));
 }
 
+function formatCompactPhp(centavos: number): string {
+  const pesos = Math.round(centavos / 100);
+  return `₱${pesos.toLocaleString("en-PH")}`;
+}
+
 export default function CalendarPage() {
-  const now = new Date();
-  const todayIso = now.toISOString().slice(0, 10);
+  const todayIso = getManilaTodayIso();
   const defaultYm = todayIso.slice(0, 7);
 
   const [month, setMonth] = useState(defaultYm);
@@ -57,13 +61,14 @@ export default function CalendarPage() {
   const [properties, setProperties] = useState<Property[]>([]);
   const [bookings, setBookings] = useState<Booking[]>([]);
   const [blocks, setBlocks] = useState<CalendarBlock[]>([]);
+  const [activeBooking, setActiveBooking] = useState<Booking | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [showBlockModal, setShowBlockModal] = useState(false);
 
   const [blockForm, setBlockForm] = useState({
     rentable_unit_id: "",
     start_date: todayIso,
-    end_date: "",
+    end_date: addIsoDays(todayIso, 1),
     reason: "maintenance",
     notes: "",
   });
@@ -72,8 +77,8 @@ export default function CalendarPage() {
     setError(null);
     const { start, end } = getMonthBounds(month);
     const [propRes, calRes] = await Promise.all([
-      fetch("/api/v1/properties?include_units=true"),
-      fetch(`/api/v1/calendar?start=${start}&end=${end}`),
+      fetch("/api/v1/properties?include_units=true", { cache: "no-store" }),
+      fetch(`/api/v1/calendar?start=${start}&end=${end}`, { cache: "no-store" }),
     ]);
     const propJson = await propRes.json();
     const calJson = await calRes.json();
@@ -90,6 +95,13 @@ export default function CalendarPage() {
     load();
   }, [load]);
 
+  // Refresh automatically when returning to this tab
+  useEffect(() => {
+    const onFocus = () => load();
+    window.addEventListener("focus", onFocus);
+    return () => window.removeEventListener("focus", onFocus);
+  }, [load]);
+
   const allUnits = useMemo(
     () =>
       properties
@@ -100,8 +112,8 @@ export default function CalendarPage() {
             .map((u) => ({
               ...u,
               propertyName: p.name,
-              shortName: u.name.split(" (")[0],
-              isGold: u.name.toLowerCase().includes("gold"),
+              shortName: p.name.replace(" Villa", ""),
+              isGold: p.name.toLowerCase().includes("gold") || u.name.toLowerCase().includes("gold"),
             }))
         ),
     [properties]
@@ -132,49 +144,38 @@ export default function CalendarPage() {
             blk.start_date <= isoDate &&
             blk.end_date > isoDate
         );
-        const checkingOutToday = bookings.find(
-          (b) => b.rentable_unit_id === unit.id && b.check_out_date === isoDate
-        );
-        const isSameDayTurnover = Boolean(
-          checkingOutToday && booking && booking.check_in_date === isoDate
-        );
 
         if (block) {
           return {
             unit,
             state: "blocked" as const,
             label: block.reason.replace("_", " "),
-            note: block.notes || "Manual calendar block",
+            priceText: "",
+            note: block.notes || "Unavailable (blocked date)",
             block,
             booking: undefined,
-            isSameDayTurnover: false,
           };
         }
         if (booking) {
-          const isPending = booking.status === "pending";
+          const guestFirst = booking.guest?.full_name?.split(" ")[0] ?? "Guest";
           return {
             unit,
-            state: isPending ? ("pending" as const) : ("booked" as const),
-            label: booking.guest?.full_name?.split(" ")[0] ?? booking.booking_ref,
-            note:
-              booking.internal_notes ||
-              booking.special_requests ||
-              `${booking.guest?.full_name ?? "Guest"} (${booking.booking_ref})`,
+            state: "booked" as const,
+            label: guestFirst,
+            priceText: formatCompactPhp(booking.total_amount_centavos),
+            note: booking.special_requests || `${booking.check_in_date} → ${booking.check_out_date}`,
             booking,
             block: undefined,
-            isSameDayTurnover,
           };
         }
         return {
           unit,
           state: "available" as const,
           label: "Open",
-          note: checkingOutToday
-            ? `11:00 AM checkout (${checkingOutToday.booking_ref}) • Ready 2:00 PM`
-            : "Available for 2:00 PM check-in",
+          priceText: "",
+          note: "Available",
           booking: undefined,
           block: undefined,
-          isSameDayTurnover: false,
         };
       });
 
@@ -185,12 +186,10 @@ export default function CalendarPage() {
   );
 
   function openBlockModalFor(dateIso: string, unitId?: string) {
-    const d = new Date(`${dateIso}T00:00:00Z`);
-    d.setUTCDate(d.getUTCDate() + 1);
     setBlockForm({
       rentable_unit_id: unitId ?? allUnits[0]?.id ?? "",
       start_date: dateIso,
-      end_date: d.toISOString().slice(0, 10),
+      end_date: addIsoDays(dateIso, 1),
       reason: "maintenance",
       notes: "",
     });
@@ -224,42 +223,12 @@ export default function CalendarPage() {
     if (res.ok) load();
   }
 
-  async function handleCancelHold(bookingId: string) {
-    setError(null);
-    const res = await fetch(`/api/v1/bookings/${bookingId}/transition`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ status: "cancelled", reason: "Expired hold cancelled by owner" }),
-    });
-    if (!res.ok) {
-      const j = await res.json().catch(() => null);
-      setError(j?.error?.message ?? "Failed to cancel hold");
-      return;
-    }
-    load();
-  }
-
-  async function handleExtendHold(bookingId: string) {
-    setError(null);
-    const res = await fetch(`/api/v1/bookings/${bookingId}`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ extend_hold_hours: 24 }),
-    });
-    if (!res.ok) {
-      const j = await res.json().catch(() => null);
-      setError(j?.error?.message ?? "Failed to extend hold");
-      return;
-    }
-    load();
-  }
-
   const selectedDayInfo = getDaySummary(selectedDate);
   const totalCells = Math.ceil((firstWeekday + daysInMonth) / 7) * 7;
 
   return (
     <div className="space-y-6">
-      {/* Clean Airy Toolbar Header */}
+      {/* Toolbar */}
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div className="flex flex-wrap items-center gap-4">
           <h1 className="font-display text-3xl font-bold tracking-tight text-[#1C1917]">
@@ -296,7 +265,7 @@ export default function CalendarPage() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          {/* Segmented Villa Filter */}
+          {/* Villa Filter */}
           <div className="inline-flex rounded-full border border-stone-200 bg-white p-0.5 text-xs shadow-2xs">
             <button
               type="button"
@@ -307,7 +276,7 @@ export default function CalendarPage() {
                   : "text-stone-600 hover:text-[#1C1917]"
               }`}
             >
-              {allUnits.length === 2 ? "Both" : "All"}
+              All Villas
             </button>
             {allUnits.map((u) => (
               <button
@@ -322,7 +291,7 @@ export default function CalendarPage() {
                     : "text-stone-600 hover:text-[#1C1917]"
                 }`}
               >
-                {u.shortName}
+                {u.propertyName}
               </button>
             ))}
           </div>
@@ -343,27 +312,25 @@ export default function CalendarPage() {
         </div>
       )}
 
-      {/* Main Split: Seamless Calendar Surface (8 cols) + Clean Day Inspector (4 cols) */}
+      {/* Calendar Grid (8 cols) + Day Inspector (4 cols) */}
       <div className="grid items-start gap-6 lg:grid-cols-12">
         <div className="overflow-hidden rounded-2xl border border-stone-200 bg-white shadow-2xs lg:col-span-8">
-          {/* Weekday Bar */}
           <div className="grid grid-cols-7 border-b border-stone-200 bg-stone-50/80 text-center text-[11px] font-semibold uppercase tracking-wider text-stone-400">
             {["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map((d, i) => (
               <div
                 key={d}
-                className={`py-2.5 ${i === 5 || i === 6 ? "text-[#A16207]" : ""}`}
+                className={`py-2.5 ${i === 0 || i === 5 || i === 6 ? "text-[#A16207]" : ""}`}
               >
                 {d}
               </div>
             ))}
           </div>
 
-          {/* Seamless 1px Hairline Grid */}
-          <div className="grid grid-cols-7 bg-stone-200 gap-px">
+          <div className="grid grid-cols-7 gap-px bg-stone-200">
             {Array.from({ length: totalCells }).map((_, cellIdx) => {
               const day = cellIdx - firstWeekday + 1;
               if (day < 1 || day > daysInMonth) {
-                return <div key={`pad-${cellIdx}`} className="min-h-[92px] bg-stone-50/60" />;
+                return <div key={`pad-${cellIdx}`} className="min-h-[96px] bg-stone-50/60" />;
               }
 
               const iso = `${month}-${String(day).padStart(2, "0")}`;
@@ -371,14 +338,21 @@ export default function CalendarPage() {
               const isSelected = iso === selectedDate;
               const isToday = iso === todayIso;
               const dow = cellIdx % 7;
-              const isWeekend = dow === 5 || dow === 6;
+              const isWeekend = dow === 0 || dow === 5 || dow === 6;
 
               return (
-                <button
+                <div
                   key={iso}
-                  type="button"
+                  role="button"
+                  tabIndex={0}
                   onClick={() => setSelectedDate(iso)}
-                  className={`flex min-h-[92px] flex-col justify-between p-2.5 text-left transition ${
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" || e.key === " ") {
+                      e.preventDefault();
+                      setSelectedDate(iso);
+                    }
+                  }}
+                  className={`flex min-h-[96px] cursor-pointer flex-col justify-between p-2 text-left transition ${
                     isSelected
                       ? "bg-amber-50/80 ring-2 ring-inset ring-[#1C1917]"
                       : isWeekend
@@ -389,84 +363,89 @@ export default function CalendarPage() {
                   <div className="flex items-center justify-between">
                     <span
                       className={`tabular-nums inline-flex h-6 w-6 items-center justify-center rounded-full text-xs font-semibold ${
-                        isToday
-                          ? "bg-[#1C1917] text-amber-300"
-                          : "text-[#1C1917]"
+                        isToday ? "bg-[#1C1917] text-amber-300" : "text-[#1C1917]"
                       }`}
                     >
                       {day}
                     </span>
+                    {summary.availableCount === 0 && (
+                      <span className="text-[9px] font-semibold uppercase tracking-wide text-stone-400">
+                        Full
+                      </span>
+                    )}
                   </div>
 
-                  {/* Minimalist Status Bars */}
-                  <div className="mt-2 space-y-1">
+                  <div className="mt-1.5 space-y-1">
                     {summary.unitStatuses.map((us) => {
-                      const barStyle =
-                        us.state === "booked"
-                          ? us.unit.isGold
-                            ? "bg-[#A16207] text-white"
-                            : "bg-[#0F766E] text-white"
-                          : us.state === "pending"
-                            ? "bg-amber-200 text-amber-950"
-                            : us.state === "blocked"
-                              ? "bg-rose-100 text-rose-800 line-through"
-                              : "bg-stone-100 text-stone-500";
+                      if (us.booking) {
+                        return (
+                          <button
+                            key={us.unit.id}
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setSelectedDate(iso);
+                              setActiveBooking(us.booking!);
+                            }}
+                            title={`${us.unit.propertyName}: ${us.booking.guest?.full_name ?? "Guest"} — ${formatPhp(us.booking.total_amount_centavos)}`}
+                            className={`block w-full truncate rounded px-1.5 py-0.5 text-left text-[10px] font-medium transition hover:opacity-90 ${
+                              us.unit.isGold
+                                ? "bg-[#A16207] text-white"
+                                : "bg-[#0F766E] text-white"
+                            }`}
+                          >
+                            {selectedUnitId === "all"
+                              ? `${us.unit.shortName} · ${us.label} · ${us.priceText}`
+                              : `${us.label} · ${us.priceText}`}
+                          </button>
+                        );
+                      }
+
+                      if (us.state === "blocked") {
+                        return (
+                          <div
+                            key={us.unit.id}
+                            className="truncate rounded bg-rose-100 px-1.5 py-0.5 text-[10px] font-medium text-rose-800 line-through"
+                          >
+                            {selectedUnitId === "all"
+                              ? `${us.unit.shortName} · Unavailable`
+                              : "Unavailable"}
+                          </div>
+                        );
+                      }
 
                       return (
                         <div
                           key={us.unit.id}
-                          className={`truncate rounded px-1.5 py-0.5 text-[10px] font-medium ${barStyle}`}
+                          className="truncate rounded bg-stone-100 px-1.5 py-0.5 text-[10px] font-medium text-stone-500"
                         >
-                          {selectedUnitId === "all"
-                            ? `${us.unit.shortName.replace(" Villa", "")} · ${
-                                us.state === "available"
-                                  ? "Open"
-                                  : us.state === "booked"
-                                    ? us.label
-                                    : us.state === "pending"
-                                      ? "Hold"
-                                      : "Blocked"
-                              }`
-                            : us.label}
+                          {selectedUnitId === "all" ? `${us.unit.shortName} · Open` : "Open"}
                         </div>
                       );
                     })}
                   </div>
-                </button>
+                </div>
               );
             })}
           </div>
 
-          {/* Minimal Legend Footer */}
-          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-stone-200 bg-stone-50/60 px-4 py-2.5 text-[11px] text-stone-500">
-            <div className="flex flex-wrap items-center gap-4">
-              <span className="inline-flex items-center gap-1.5">
-                <span className="h-2.5 w-2.5 rounded-xs bg-stone-200" /> Open
-              </span>
-              <span className="inline-flex items-center gap-1.5">
-                <span className="h-2.5 w-2.5 rounded-xs bg-[#A16207]" /> Gold Booked
-              </span>
-              <span className="inline-flex items-center gap-1.5">
-                <span className="h-2.5 w-2.5 rounded-xs bg-[#0F766E]" /> Green Booked
-              </span>
-              <span className="inline-flex items-center gap-1.5">
-                <span className="h-2.5 w-2.5 rounded-xs bg-amber-300" /> Pending Hold
-              </span>
-              <span className="inline-flex items-center gap-1.5">
-                <span className="h-2.5 w-2.5 rounded-xs bg-rose-200" /> Blocked
-              </span>
-            </div>
-            <Link
-              href="/availability"
-              target="_blank"
-              className="inline-flex items-center gap-1 font-semibold text-[#A16207] hover:underline"
-            >
-              <Sparkles className="h-3 w-3" /> FB Poster View ↗
-            </Link>
+          <div className="flex flex-wrap items-center gap-4 border-t border-stone-200 bg-stone-50/60 px-4 py-2.5 text-[11px] text-stone-500">
+            <span className="inline-flex items-center gap-1.5">
+              <span className="h-2.5 w-2.5 rounded-xs bg-stone-200" /> Open
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <span className="h-2.5 w-2.5 rounded-xs bg-[#A16207]" /> Gold Villa Booked
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <span className="h-2.5 w-2.5 rounded-xs bg-[#0F766E]" /> Green Villa Booked
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <span className="h-2.5 w-2.5 rounded-xs bg-rose-200" /> Unavailable / Blocked
+            </span>
           </div>
         </div>
 
-        {/* Sleek Day Inspector Card */}
+        {/* Day Inspector */}
         <div className="overflow-hidden rounded-2xl border border-stone-200 bg-white shadow-2xs lg:col-span-4">
           <div className="border-b border-stone-100 bg-[#1C1917] px-5 py-4 text-white">
             <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-widest text-amber-300/90">
@@ -490,7 +469,7 @@ export default function CalendarPage() {
                         item.unit.isGold ? "bg-[#A16207]" : "bg-[#0F766E]"
                       }`}
                     />
-                    <span className="font-semibold text-[#1C1917]">{item.unit.name}</span>
+                    <span className="font-semibold text-[#1C1917]">{item.unit.propertyName}</span>
                   </div>
                   {item.state === "available" ? (
                     <span className="rounded-full bg-teal-50 px-2.5 py-0.5 text-[11px] font-semibold text-[#0F766E]">
@@ -498,20 +477,41 @@ export default function CalendarPage() {
                     </span>
                   ) : item.state === "blocked" ? (
                     <span className="rounded-full bg-rose-50 px-2.5 py-0.5 text-[11px] font-semibold text-rose-700">
-                      Blocked
+                      Unavailable
                     </span>
-                  ) : item.booking ? (
-                    <BookingStatusBadge status={item.booking.status} />
-                  ) : null}
+                  ) : (
+                    <span className="rounded-full bg-stone-100 px-2.5 py-0.5 text-[11px] font-semibold text-stone-700">
+                      Booked
+                    </span>
+                  )}
                 </div>
 
-                <p className="text-xs leading-relaxed text-stone-500">{item.note}</p>
-
-                {item.isSameDayTurnover && (
-                  <div className="flex items-center gap-1.5 rounded-lg bg-amber-50 px-3 py-1.5 text-[11px] font-medium text-amber-900">
-                    <Clock className="h-3.5 w-3.5 text-[#A16207]" />
-                    Same-day turnover (11 AM → 2 PM • No late checkout)
+                {item.booking ? (
+                  <div className="space-y-1.5 rounded-xl border border-stone-200/80 bg-stone-50/70 p-3 text-xs">
+                    <div className="flex items-baseline justify-between gap-2">
+                      <span className="font-semibold text-stone-900">
+                        {item.booking.guest?.full_name ?? "Guest"}
+                      </span>
+                      <span className="tabular-nums font-bold text-[#0F766E]">
+                        {formatPhp(item.booking.total_amount_centavos)}
+                      </span>
+                    </div>
+                    <div className="tabular-nums text-[11px] text-stone-500">
+                      {item.booking.check_in_date} → {item.booking.check_out_date} ({item.booking.nights}n)
+                    </div>
+                    {item.booking.special_requests && (
+                      <p className="text-[11px] text-stone-600">{item.booking.special_requests}</p>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => setActiveBooking(item.booking!)}
+                      className="mt-1 inline-flex items-center gap-1 rounded-full border border-stone-300 bg-white px-3 py-1 text-[11px] font-semibold text-stone-700 hover:bg-stone-100"
+                    >
+                      <Pencil className="h-3 w-3" /> View / Edit Booking
+                    </button>
                   </div>
+                ) : (
+                  <p className="text-xs leading-relaxed text-stone-500">{item.note}</p>
                 )}
 
                 <div className="flex flex-wrap gap-2 pt-1">
@@ -521,7 +521,7 @@ export default function CalendarPage() {
                         href={`/bookings?new=1&unit_id=${item.unit.id}&check_in=${selectedDate}`}
                         className="inline-flex items-center gap-1.5 rounded-full bg-[#1C1917] px-3.5 py-1.5 text-xs font-semibold text-white transition hover:bg-stone-800"
                       >
-                        <CalendarPlus className="h-3.5 w-3.5" /> Book {item.unit.shortName}
+                        <CalendarPlus className="h-3.5 w-3.5" /> Book {item.unit.propertyName}
                       </Link>
                       <button
                         type="button"
@@ -534,34 +534,13 @@ export default function CalendarPage() {
                   )}
                   {item.block && (
                     <button
+                      type="button"
                       onClick={() => handleDeleteBlock(item.block!.id)}
                       className="inline-flex items-center gap-1 rounded-full border border-rose-200 px-3 py-1 text-xs font-semibold text-rose-700 hover:bg-rose-50"
                     >
                       <Trash2 className="h-3.5 w-3.5" /> Unblock Date
                     </button>
                   )}
-                  {item.booking &&
-                    item.booking.status === "pending" &&
-                    item.booking.hold_expires_at &&
-                    new Date(item.booking.hold_expires_at).getTime() < Date.now() && (
-                      <div className="flex w-full flex-wrap items-center gap-2 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-[11px] text-rose-800">
-                        <span className="font-semibold">Expired Hold</span>
-                        <button
-                          type="button"
-                          onClick={() => handleCancelHold(item.booking!.id)}
-                          className="rounded-full bg-rose-600 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-rose-700"
-                        >
-                          Cancel Hold
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleExtendHold(item.booking!.id)}
-                          className="rounded-full border border-rose-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-rose-700 hover:bg-rose-50"
-                        >
-                          +24h Extend
-                        </button>
-                      </div>
-                    )}
                 </div>
               </div>
             ))}
@@ -569,7 +548,17 @@ export default function CalendarPage() {
         </div>
       </div>
 
-      {/* Clean Block Dates Modal */}
+      {/* Booking Details / Edit / Delete Modal */}
+      {activeBooking && (
+        <EditBookingModal
+          booking={activeBooking}
+          units={allUnits}
+          onClose={() => setActiveBooking(null)}
+          onSaved={load}
+        />
+      )}
+
+      {/* Block Dates Modal */}
       {showBlockModal && (
         <div
           role="dialog"
@@ -607,7 +596,7 @@ export default function CalendarPage() {
                 <option value="">Select Villa...</option>
                 {allUnits.map((u) => (
                   <option key={u.id} value={u.id}>
-                    {u.name}
+                    {u.propertyName}
                   </option>
                 ))}
               </select>
@@ -620,7 +609,14 @@ export default function CalendarPage() {
                     type="date"
                     value={blockForm.start_date}
                     onChange={(e) =>
-                      setBlockForm({ ...blockForm, start_date: e.target.value })
+                      setBlockForm({
+                        ...blockForm,
+                        start_date: e.target.value,
+                        end_date:
+                          e.target.value && blockForm.end_date <= e.target.value
+                            ? addIsoDays(e.target.value, 1)
+                            : blockForm.end_date,
+                      })
                     }
                     className="w-full rounded-xl border border-stone-300 px-3 py-2 text-sm"
                   />
@@ -630,10 +626,9 @@ export default function CalendarPage() {
                   <input
                     required
                     type="date"
+                    min={blockForm.start_date ? addIsoDays(blockForm.start_date, 1) : undefined}
                     value={blockForm.end_date}
-                    onChange={(e) =>
-                      setBlockForm({ ...blockForm, end_date: e.target.value })
-                    }
+                    onChange={(e) => setBlockForm({ ...blockForm, end_date: e.target.value })}
                     className="w-full rounded-xl border border-stone-300 px-3 py-2 text-sm"
                   />
                 </div>
@@ -651,7 +646,7 @@ export default function CalendarPage() {
               </select>
 
               <input
-                placeholder="Note (e.g., Pool cleaning / Family stay)"
+                placeholder="Note (optional)"
                 value={blockForm.notes}
                 onChange={(e) => setBlockForm({ ...blockForm, notes: e.target.value })}
                 className="w-full rounded-xl border border-stone-300 px-3 py-2 text-sm"

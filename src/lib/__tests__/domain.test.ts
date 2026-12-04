@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
+  addIsoDays,
   computeBookingQuote,
   derivePaymentStatus,
   formatPhp,
+  getManilaTodayIso,
   pesosToCentavos,
 } from "../money";
 import {
@@ -22,6 +24,9 @@ describe("Money & PHP Centavo Pricing", () => {
     expect(formatPhp(-25050)).toBe("-₱250.50");
     expect(pesosToCentavos("1500.50")).toBe(150050);
     expect(pesosToCentavos("1,200")).toBe(120000);
+    // 2026-12-03 18:00 UTC is already 2026-12-04 02:00 in Asia/Manila
+    expect(getManilaTodayIso(new Date("2026-12-03T18:00:00Z"))).toBe("2026-12-04");
+    expect(addIsoDays("2026-12-31", 1)).toBe("2027-01-01");
   });
 
   it("computes weekday vs weekend rates and cleaning fee accurately", () => {

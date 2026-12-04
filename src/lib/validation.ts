@@ -60,19 +60,15 @@ export const updateUnitSchema = createUnitSchema.partial().extend({
   is_active: z.boolean().optional(),
 });
 
-export const createGuestSchema = z
-  .object({
-    full_name: z.string().trim().min(2).max(150),
-    email: z.string().trim().email().nullable().optional(),
-    phone: z.string().trim().min(6).max(30).nullable().optional(),
-    emergency_contact_name: z.string().trim().max(150).nullable().optional(),
-    emergency_contact_phone: z.string().trim().max(30).nullable().optional(),
-    preferences: z.string().trim().max(1000).nullable().optional(),
-    internal_notes: z.string().trim().max(2000).nullable().optional(),
-  })
-  .refine((d) => Boolean(d.email || d.phone), {
-    message: "At least one of email or phone is required",
-  });
+export const createGuestSchema = z.object({
+  full_name: z.string().trim().min(2).max(150),
+  email: z.string().trim().email().nullable().optional(),
+  phone: z.string().trim().min(6).max(30).nullable().optional(),
+  emergency_contact_name: z.string().trim().max(150).nullable().optional(),
+  emergency_contact_phone: z.string().trim().max(30).nullable().optional(),
+  preferences: z.string().trim().max(1000).nullable().optional(),
+  internal_notes: z.string().trim().max(2000).nullable().optional(),
+});
 
 export const updateGuestSchema = z.object({
   full_name: z.string().trim().min(2).max(150).optional(),
@@ -89,8 +85,9 @@ export const updateGuestSchema = z.object({
 export const createBookingSchema = z
   .object({
     rentable_unit_id: z.string().uuid(),
-    guest_id: z.string().uuid(),
-    status: z.enum(["inquiry", "pending", "confirmed"]).default("pending"),
+    guest_id: z.string().uuid().optional(),
+    guest_name: z.string().trim().min(1).max(150).optional(),
+    status: z.enum(["inquiry", "pending", "confirmed"]).default("confirmed"),
     source: z
       .enum([
         "direct",
@@ -105,7 +102,8 @@ export const createBookingSchema = z
       .default("direct"),
     check_in_date: isoDate,
     check_out_date: isoDate,
-    guest_count: z.number().int().min(1).max(100),
+    guest_count: z.number().int().min(1).max(100).default(1),
+    total_amount_centavos: nonNegInt.optional(),
     discount_centavos: nonNegInt.default(0),
     tax_centavos: nonNegInt.default(0),
     deposit_required_centavos: nonNegInt.default(0),
@@ -115,6 +113,10 @@ export const createBookingSchema = z
     special_requests: z.string().trim().max(1000).nullable().optional(),
     internal_notes: z.string().trim().max(2000).nullable().optional(),
   })
+  .refine((d) => Boolean(d.guest_id || d.guest_name), {
+    message: "Guest name is required",
+    path: ["guest_name"],
+  })
   .refine((d) => d.check_out_date > d.check_in_date, {
     message: "check_out_date must be after check_in_date",
     path: ["check_out_date"],
@@ -123,9 +125,11 @@ export const createBookingSchema = z
 export const updateBookingSchema = z
   .object({
     rentable_unit_id: z.string().uuid().optional(),
+    guest_name: z.string().trim().min(1).max(150).optional(),
     check_in_date: isoDate.optional(),
     check_out_date: isoDate.optional(),
     guest_count: z.number().int().min(1).max(100).optional(),
+    total_amount_centavos: nonNegInt.optional(),
     discount_centavos: nonNegInt.optional(),
     tax_centavos: nonNegInt.optional(),
     deposit_required_centavos: nonNegInt.optional(),
@@ -195,6 +199,9 @@ export const verifyPaymentSchema = z.object({
 
 // Phase 2 — Operations Schemas
 export const expenseCategoryEnum = z.enum([
+  "electricity",
+  "water",
+  "caretaker",
   "cleaning",
   "laundry",
   "utilities",
@@ -208,10 +215,10 @@ export const expenseCategoryEnum = z.enum([
 ]);
 
 export const createExpenseSchema = z.object({
-  property_id: z.string().uuid(),
+  property_id: z.string().uuid().nullable().optional(),
   maintenance_request_id: z.string().uuid().nullable().optional(),
   category: expenseCategoryEnum,
-  description: z.string().trim().min(2).max(300),
+  description: z.string().trim().min(1).max(300).optional(),
   amount_centavos: z.number().int().min(1),
   expense_date: isoDate,
   vendor: z.string().trim().max(150).nullable().optional(),

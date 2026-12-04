@@ -1,4 +1,4 @@
-import { derivePaymentStatus } from "./money";
+import { derivePaymentStatus, parseIsoDateUtc } from "./money";
 import type {
   Booking,
   BookingStatus,
@@ -371,5 +371,245 @@ export function reconcileBookingsAndPayments(
     issuesByCode,
     issues,
     orphanPaymentIds,
+  };
+}
+
+export interface TwoVillaPropertyInput {
+  id: string;
+  name: string;
+  activeUnits: number;
+}
+
+export interface TwoVillaBookingInput {
+  id: string;
+  property_id: string;
+  status: BookingStatus;
+  check_in_date: string;
+  check_out_date: string;
+  nights: number;
+  total_amount_centavos: number;
+}
+
+export interface TwoVillaExpenseInput {
+  id: string;
+  property_id: string | null;
+  category: string;
+  expense_date: string;
+  amount_centavos: number;
+}
+
+export interface MonthlyTrendRow {
+  month: string; // YYYY-MM
+  revenue_centavos: number;
+  expenses_centavos: number;
+  shared_expenses_centavos: number;
+  net_profit_centavos: number;
+  bookings_count: number;
+}
+
+export interface VillaAnalyticsRow {
+  property_id: string;
+  property_name: string;
+  bookings_count: number;
+  nights_sold: number;
+  available_unit_nights: number;
+  occupancy_rate_percent: number;
+  revenue_centavos: number;
+  expenses_centavos: number;
+  net_profit_centavos: number;
+}
+
+export interface TwoVillaAnalyticsReport {
+  from: string;
+  to: string;
+  property_id: string | null;
+  currency_code: string;
+  total_revenue_centavos: number;
+  villa_expenses_centavos: number;
+  shared_expenses_centavos: number;
+  total_expenses_centavos: number;
+  net_profit_centavos: number;
+  bookings_count: number;
+  nights_sold: number;
+  available_unit_nights: number;
+  occupancy_rate_percent: number;
+  by_property: VillaAnalyticsRow[];
+  expenses_by_category: Array<{ category: string; amount_centavos: number }>;
+  monthly_trends: MonthlyTrendRow[];
+}
+
+function enumerateMonths(fromIso: string, toIso: string): string[] {
+  const [fy, fm] = fromIso.slice(0, 7).split("-").map(Number);
+  const [ty, tm] = toIso.slice(0, 7).split("-").map(Number);
+  const months: string[] = [];
+  let y = fy;
+  let m = fm;
+  while (y < ty || (y === ty && m <= tm)) {
+    months.push(`${y}-${String(m).padStart(2, "0")}`);
+    m += 1;
+    if (m > 12) {
+      m = 1;
+      y += 1;
+    }
+    if (months.length > 120) break;
+  }
+  return months;
+}
+
+/**
+ * Pure two-villa analytics engine.
+ * - Revenue is summed from confirmed/checked-in/checked-out bookings in [from, to].
+ * - Shared expenses (property_id === null) are included in combined totals when
+ *   propertyId is null, never double-counted into individual villa rows, and excluded
+ *   when filtering to a single villa.
+ */
+export function buildTwoVillaAnalytics(params: {
+  from: string;
+  to: string;
+  propertyId?: string | null;
+  properties: readonly TwoVillaPropertyInput[];
+  bookings: readonly TwoVillaBookingInput[];
+  expenses: readonly TwoVillaExpenseInput[];
+}): TwoVillaAnalyticsReport {
+  const filterPropId = params.propertyId || null;
+  const fromUtc = parseIsoDateUtc(params.from);
+  const toUtc = parseIsoDateUtc(params.to);
+  const periodDays = Math.max(
+    1,
+    Math.round((toUtc.getTime() - fromUtc.getTime()) / 86_400_000) + 1
+  );
+
+  const scopedProps = filterPropId
+    ? params.properties.filter((p) => p.id === filterPropId)
+    : params.properties;
+
+  const propMap = new Map<string, VillaAnalyticsRow>();
+  for (const p of scopedProps) {
+    const avail = Math.max(1, p.activeUnits * periodDays);
+    propMap.set(p.id, {
+      property_id: p.id,
+      property_name: p.name,
+      bookings_count: 0,
+      nights_sold: 0,
+      available_unit_nights: p.activeUnits > 0 ? avail : 0,
+      occupancy_rate_percent: 0,
+      revenue_centavos: 0,
+      expenses_centavos: 0,
+      net_profit_centavos: 0,
+    });
+  }
+
+  const monthMap = new Map<string, MonthlyTrendRow>();
+  for (const ym of enumerateMonths(params.from, params.to)) {
+    monthMap.set(ym, {
+      month: ym,
+      revenue_centavos: 0,
+      expenses_centavos: 0,
+      shared_expenses_centavos: 0,
+      net_profit_centavos: 0,
+      bookings_count: 0,
+    });
+  }
+
+  let totalRevenue = 0;
+  let totalBookings = 0;
+  let totalNightsSold = 0;
+
+  for (const b of params.bookings) {
+    if (!CONFIRMED_REVENUE_BOOKING_STATUSES.has(b.status)) continue;
+    if (b.check_in_date < params.from || b.check_in_date > params.to) continue;
+    if (filterPropId && b.property_id !== filterPropId) continue;
+
+    const rev = Math.max(0, Math.trunc(b.total_amount_centavos));
+    const nights = Math.max(0, Math.trunc(b.nights));
+    totalRevenue += rev;
+    totalBookings += 1;
+    totalNightsSold += nights;
+
+    const propRow = propMap.get(b.property_id);
+    if (propRow) {
+      propRow.bookings_count += 1;
+      propRow.nights_sold += nights;
+      propRow.revenue_centavos += rev;
+    }
+
+    const ym = b.check_in_date.slice(0, 7);
+    const mRow = monthMap.get(ym);
+    if (mRow) {
+      mRow.revenue_centavos += rev;
+      mRow.bookings_count += 1;
+    }
+  }
+
+  let villaExpenses = 0;
+  let sharedExpenses = 0;
+  const categoryMap = new Map<string, number>();
+
+  for (const e of params.expenses) {
+    if (e.expense_date < params.from || e.expense_date > params.to) continue;
+    const isShared = e.property_id === null;
+    if (filterPropId && (isShared || e.property_id !== filterPropId)) continue;
+
+    const amt = Math.max(0, Math.trunc(e.amount_centavos));
+    categoryMap.set(e.category, (categoryMap.get(e.category) ?? 0) + amt);
+
+    if (isShared) {
+      sharedExpenses += amt;
+    } else {
+      villaExpenses += amt;
+      const propRow = propMap.get(e.property_id!);
+      if (propRow) propRow.expenses_centavos += amt;
+    }
+
+    const ym = e.expense_date.slice(0, 7);
+    const mRow = monthMap.get(ym);
+    if (mRow) {
+      mRow.expenses_centavos += amt;
+      if (isShared) mRow.shared_expenses_centavos += amt;
+    }
+  }
+
+  const byProperty = Array.from(propMap.values()).map((row) => ({
+    ...row,
+    occupancy_rate_percent:
+      row.available_unit_nights > 0
+        ? Math.min(100, Math.round((row.nights_sold / row.available_unit_nights) * 1000) / 10)
+        : 0,
+    net_profit_centavos: row.revenue_centavos - row.expenses_centavos,
+  }));
+
+  const monthlyTrends = Array.from(monthMap.values()).map((m) => ({
+    ...m,
+    net_profit_centavos: m.revenue_centavos - m.expenses_centavos,
+  }));
+
+  const totalUnits = scopedProps.reduce((s, p) => s + p.activeUnits, 0);
+  const availableUnitNights = totalUnits * periodDays;
+  const occupancyRatePercent =
+    availableUnitNights > 0
+      ? Math.min(100, Math.round((totalNightsSold / availableUnitNights) * 1000) / 10)
+      : 0;
+
+  const totalExpenses = villaExpenses + sharedExpenses;
+
+  return {
+    from: params.from,
+    to: params.to,
+    property_id: filterPropId,
+    currency_code: "PHP",
+    total_revenue_centavos: totalRevenue,
+    villa_expenses_centavos: villaExpenses,
+    shared_expenses_centavos: sharedExpenses,
+    total_expenses_centavos: totalExpenses,
+    net_profit_centavos: totalRevenue - totalExpenses,
+    bookings_count: totalBookings,
+    nights_sold: totalNightsSold,
+    available_unit_nights: availableUnitNights,
+    occupancy_rate_percent: occupancyRatePercent,
+    by_property: byProperty,
+    expenses_by_category: Array.from(categoryMap.entries())
+      .map(([category, amount_centavos]) => ({ category, amount_centavos }))
+      .sort((a, b) => b.amount_centavos - a.amount_centavos),
+    monthly_trends: monthlyTrends,
   };
 }

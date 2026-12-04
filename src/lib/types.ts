@@ -194,6 +194,9 @@ export interface PaymentTransaction {
 
 // Phase 2 — Operations Types
 export type ExpenseCategory =
+  | "electricity"
+  | "water"
+  | "caretaker"
   | "cleaning"
   | "laundry"
   | "utilities"
@@ -217,7 +220,7 @@ export type MaintenanceStatus = "open" | "in_progress" | "resolved" | "closed";
 
 export interface Expense {
   id: string;
-  property_id: string;
+  property_id: string | null;
   maintenance_request_id: string | null;
   category: ExpenseCategory;
   description: string;

@@ -190,6 +190,27 @@ export function parseIsoDateUtc(dateStr: string): Date {
   return new Date(Date.UTC(y, m - 1, d));
 }
 
+/**
+ * Current calendar date (YYYY-MM-DD) in Asia/Manila timezone.
+ */
+export function getManilaTodayIso(now: Date = new Date()): string {
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Manila",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(now);
+}
+
+/**
+ * Add whole days to a YYYY-MM-DD ISO string using UTC arithmetic (DST-safe).
+ */
+export function addIsoDays(isoDate: string, days: number): string {
+  const d = parseIsoDateUtc(isoDate);
+  d.setUTCDate(d.getUTCDate() + days);
+  return d.toISOString().slice(0, 10);
+}
+
 export interface PaymentLedgerRow {
   entry_type: PaymentEntryType;
   amount_centavos: number;

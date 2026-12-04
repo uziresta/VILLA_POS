@@ -4,19 +4,18 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
+  BarChart3,
   Building2,
   CalendarDays,
   ClipboardList,
-  ExternalLink,
   LayoutDashboard,
   LogOut,
   Menu,
   PanelLeftClose,
   PanelLeftOpen,
   Plus,
+  Receipt,
   Settings,
-  Sparkles,
-  Wallet,
   X,
 } from "lucide-react";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
@@ -24,11 +23,10 @@ import type { StaffProfile } from "@/lib/types";
 
 const PRIMARY_NAV = [
   { href: "/", label: "Dashboard", shortLabel: "Home", icon: LayoutDashboard },
-  { href: "/fb-intake", label: "FB Quick Quote", shortLabel: "FB Quote", icon: Sparkles },
   { href: "/calendar", label: "Calendar", shortLabel: "Calendar", icon: CalendarDays },
   { href: "/bookings", label: "Bookings", shortLabel: "Bookings", icon: ClipboardList },
-  { href: "/finances", label: "Finances", shortLabel: "Finances", icon: Wallet },
-  { href: "/properties", label: "Gold & Green Villas", shortLabel: "Villas", icon: Building2 },
+  { href: "/expenses", label: "Expenses", shortLabel: "Expenses", icon: Receipt },
+  { href: "/analytics", label: "Analytics", shortLabel: "Analytics", icon: BarChart3 },
   { href: "/settings", label: "Settings", shortLabel: "Settings", icon: Settings },
 ];
 
@@ -243,17 +241,6 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
           </div>
 
           <div className="flex items-center gap-2">
-            <span className="hidden text-xs text-zinc-400 lg:inline">
-              22h Stay • 2:00 PM In / 11:00 AM Out
-            </span>
-            <Link
-              href="/availability"
-              target="_blank"
-              className="inline-flex items-center gap-1 rounded-lg border border-zinc-200 bg-white px-2.5 py-1.5 text-xs font-medium text-zinc-700 transition hover:bg-zinc-50"
-            >
-              <span>FB Poster</span>
-              <ExternalLink className="h-3 w-3 text-zinc-400" aria-hidden="true" />
-            </Link>
             <Link
               href="/bookings?new=1"
               className="inline-flex items-center gap-1 rounded-lg bg-[#0F766E] px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-[#115E59]"

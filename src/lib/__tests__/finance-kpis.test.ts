@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  buildTwoVillaAnalytics,
   computePortfolioKpis,
   reconcileBookingsAndPayments,
   type KpiBookingInput,
@@ -395,5 +396,104 @@ describe("reconcileBookingsAndPayments — Discrepancy Detection", () => {
     expect(mismatch?.bookingId).toBe("b-cancelled-cash");
     expect(mismatch?.actualPaymentStatus).toBe("unpaid");
     expect(mismatch?.expectedPaymentStatus).toBe("deposit_paid");
+  });
+});
+
+describe("buildTwoVillaAnalytics — Gold, Green, Shared & Monthly Trends", () => {
+  const properties = [
+    { id: "prop-gold", name: "Gold Villa", activeUnits: 1 },
+    { id: "prop-green", name: "Green Villa", activeUnits: 1 },
+  ];
+
+  const bookings = [
+    {
+      id: "b1",
+      property_id: "prop-gold",
+      status: "confirmed" as const,
+      check_in_date: "2026-11-10",
+      check_out_date: "2026-11-12",
+      nights: 2,
+      total_amount_centavos: 3_000_000, // ₱30,000
+    },
+    {
+      id: "b2",
+      property_id: "prop-green",
+      status: "confirmed" as const,
+      check_in_date: "2026-12-05",
+      check_out_date: "2026-12-06",
+      nights: 1,
+      total_amount_centavos: 1_500_000, // ₱15,000
+    },
+    {
+      id: "b3",
+      property_id: "prop-gold",
+      status: "cancelled" as const,
+      check_in_date: "2026-12-08",
+      check_out_date: "2026-12-09",
+      nights: 1,
+      total_amount_centavos: 2_000_000, // excluded
+    },
+  ];
+
+  const expenses = [
+    { id: "e1", property_id: "prop-gold", category: "electricity", expense_date: "2026-11-15", amount_centavos: 500_000 },
+    { id: "e2", property_id: "prop-green", category: "water", expense_date: "2026-12-06", amount_centavos: 200_000 },
+    { id: "e3", property_id: null, category: "caretaker", expense_date: "2026-12-01", amount_centavos: 800_000 },
+  ];
+
+  it("includes shared expenses once in combined net profit without double-counting into individual villas", () => {
+    const res = buildTwoVillaAnalytics({
+      from: "2026-11-01",
+      to: "2026-12-31",
+      properties,
+      bookings,
+      expenses,
+    });
+
+    expect(res.total_revenue_centavos).toBe(4_500_000);
+    expect(res.villa_expenses_centavos).toBe(700_000);
+    expect(res.shared_expenses_centavos).toBe(800_000);
+    expect(res.total_expenses_centavos).toBe(1_500_000);
+    expect(res.net_profit_centavos).toBe(3_000_000);
+    expect(res.bookings_count).toBe(2);
+
+    const gold = res.by_property.find((p) => p.property_id === "prop-gold")!;
+    const green = res.by_property.find((p) => p.property_id === "prop-green")!;
+    expect(gold.expenses_centavos).toBe(500_000);
+    expect(gold.net_profit_centavos).toBe(2_500_000);
+    expect(green.expenses_centavos).toBe(200_000);
+    expect(green.net_profit_centavos).toBe(1_300_000);
+
+    expect(res.monthly_trends).toHaveLength(2);
+    expect(res.monthly_trends[0]).toMatchObject({
+      month: "2026-11",
+      revenue_centavos: 3_000_000,
+      expenses_centavos: 500_000,
+      net_profit_centavos: 2_500_000,
+    });
+    expect(res.monthly_trends[1]).toMatchObject({
+      month: "2026-12",
+      revenue_centavos: 1_500_000,
+      expenses_centavos: 1_000_000,
+      shared_expenses_centavos: 800_000,
+      net_profit_centavos: 500_000,
+    });
+  });
+
+  it("excludes shared and other-villa expenses when filtered to a single villa", () => {
+    const res = buildTwoVillaAnalytics({
+      from: "2026-11-01",
+      to: "2026-12-31",
+      propertyId: "prop-gold",
+      properties,
+      bookings,
+      expenses,
+    });
+
+    expect(res.total_revenue_centavos).toBe(3_000_000);
+    expect(res.shared_expenses_centavos).toBe(0);
+    expect(res.total_expenses_centavos).toBe(500_000);
+    expect(res.net_profit_centavos).toBe(2_500_000);
+    expect(res.by_property).toHaveLength(1);
   });
 });
