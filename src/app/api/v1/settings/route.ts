@@ -41,12 +41,41 @@ export async function PATCH(request: NextRequest) {
   if ("response" in auth) return auth.response;
 
   const { supabase, staff } = auth.ctx;
-  const { data, error } = await supabase
+  const updatePayload = { ...parsed.data, updated_by: staff.id };
+  let { data, error } = await supabase
     .from("system_settings")
-    .update({ ...parsed.data, updated_by: staff.id })
+    .update(updatePayload)
     .eq("id", 1)
     .select("*")
     .single();
+
+  // Fallback if migration 202612040005_peak_dates.sql hasn't been applied yet
+  const isMissingPeakDatesCol =
+    error &&
+    (error.code === "PGRST204" || error.code === "42703") &&
+    (error.message ?? "").includes("peak_dates");
+
+  if (isMissingPeakDatesCol) {
+    const requestedPeaks = parsed.data.peak_dates ?? [];
+    if (requestedPeaks.length > 0) {
+      return apiError(
+        500,
+        "SCHEMA_MIGRATION_REQUIRED",
+        "Holiday / Peak Dates cannot be saved yet because the 'peak_dates' column is missing in Supabase. Run migration 202612040005_peak_dates.sql in the Supabase SQL Editor."
+      );
+    }
+
+    const { peak_dates: _omit, ...fallbackPayload } = updatePayload;
+    void _omit;
+    const retry = await supabase
+      .from("system_settings")
+      .update(fallbackPayload)
+      .eq("id", 1)
+      .select("*")
+      .single();
+    data = retry.data;
+    error = retry.error;
+  }
 
   if (error) return mapDbError(error);
 

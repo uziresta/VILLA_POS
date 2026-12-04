@@ -7,8 +7,10 @@ import type { PeakDateRange, SystemSettings } from "@/lib/types";
 export default function SettingsPage() {
   const [settings, setSettings] = useState<SystemSettings | null>(null);
   const [peakDates, setPeakDates] = useState<PeakDateRange[]>([]);
+  const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [saveError, setSaveError] = useState<string | null>(null);
 
   useEffect(() => {
     fetch("/api/v1/settings")
@@ -18,7 +20,7 @@ export default function SettingsPage() {
         setSettings(json.data);
         setPeakDates(Array.isArray(json.data?.peak_dates) ? json.data.peak_dates : []);
       })
-      .catch((err) => setError(err instanceof Error ? err.message : "Error"));
+      .catch((err) => setLoadError(err instanceof Error ? err.message : "Error"));
   }, []);
 
   function addPeakRange() {
@@ -31,9 +33,10 @@ export default function SettingsPage() {
 
   async function handleSave(e: React.FormEvent) {
     e.preventDefault();
-    if (!settings) return;
+    if (!settings || saving) return;
+    setSaving(true);
     setSaved(false);
-    setError(null);
+    setSaveError(null);
     const cleanedPeaks = peakDates
       .filter((p) => p.start_date && p.end_date)
       .map((p) => ({
@@ -41,33 +44,39 @@ export default function SettingsPage() {
         start_date: p.start_date,
         end_date: p.end_date < p.start_date ? p.start_date : p.end_date,
       }));
-    const res = await fetch("/api/v1/settings", {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        business_name: settings.business_name,
-        contact_email: settings.contact_email || null,
-        contact_phone: settings.contact_phone || null,
-        default_hold_hours: Number(settings.default_hold_hours),
-        booking_ref_prefix: settings.booking_ref_prefix,
-        default_cancellation_policy: settings.default_cancellation_policy || null,
-        peak_dates: cleanedPeaks,
-      }),
-    });
-    const json = await res.json();
-    if (!res.ok) {
-      setError(json?.error?.message ?? "Failed to update settings");
-      return;
+    try {
+      const res = await fetch("/api/v1/settings", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          business_name: settings.business_name,
+          contact_email: settings.contact_email || null,
+          contact_phone: settings.contact_phone || null,
+          default_hold_hours: Number(settings.default_hold_hours),
+          booking_ref_prefix: settings.booking_ref_prefix,
+          default_cancellation_policy: settings.default_cancellation_policy || null,
+          peak_dates: cleanedPeaks,
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok) {
+        setSaveError(json?.error?.message ?? "Failed to update settings");
+        return;
+      }
+      setSettings(json.data);
+      setPeakDates(Array.isArray(json.data?.peak_dates) ? json.data.peak_dates : cleanedPeaks);
+      setSaved(true);
+    } catch {
+      setSaveError("Network error while saving settings. Please try again.");
+    } finally {
+      setSaving(false);
     }
-    setSettings(json.data);
-    setPeakDates(Array.isArray(json.data?.peak_dates) ? json.data.peak_dates : cleanedPeaks);
-    setSaved(true);
   }
 
-  if (error) {
+  if (loadError) {
     return (
       <div className="rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">
-        {error}
+        {loadError}
       </div>
     );
   }
@@ -231,12 +240,19 @@ export default function SettingsPage() {
           )}
         </div>
 
+        {saveError && (
+          <div className="rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-xs font-medium text-rose-700">
+            {saveError}
+          </div>
+        )}
+
         <div className="flex items-center gap-3">
           <button
             type="submit"
-            className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-700"
+            disabled={saving}
+            className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-700 disabled:opacity-60"
           >
-            <Save className="h-4 w-4" /> Save Settings
+            <Save className="h-4 w-4" /> {saving ? "Saving..." : "Save Settings"}
           </button>
           {saved && <span className="text-xs font-medium text-emerald-700">Settings saved!</span>}
         </div>
