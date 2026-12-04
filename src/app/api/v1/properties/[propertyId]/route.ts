@@ -136,32 +136,46 @@ export async function PATCH(
 }
 
 /**
- * Permanently delete a property & its units ONLY if it has zero bookings.
- * Properties with booking history must be archived via PATCH { is_active: false }.
+ * Remove a villa:
+ * - Permanently deletes the property & its units when there are no bookings/expenses/tasks.
+ * - If booking or financial history exists (protected by DB foreign keys), archives it so it
+ *   immediately disappears from Villas, Calendar, and FB Poster without corrupting reports.
  */
 export async function DELETE(
   _request: NextRequest,
   context: { params: Promise<{ propertyId: string }> }
 ) {
   const { propertyId } = await context.params;
+  const now = new Date().toISOString();
 
   if (isDemoMode()) {
     const db = readDemoDb();
     const idx = db.properties.findIndex((p) => p.id === propertyId);
-    if (idx === -1) return apiError(404, "NOT_FOUND", "Property not found.");
-    const hasBookings = db.bookings.some((b) => b.property_id === propertyId);
-    if (hasBookings) {
-      return apiError(
-        409,
-        "HAS_BOOKINGS",
-        "This villa has booking history and cannot be deleted. Archive it instead."
-      );
+    if (idx === -1) return apiError(404, "NOT_FOUND", "Villa not found.");
+    const hasHistory =
+      db.bookings.some((b) => b.property_id === propertyId) ||
+      db.expenses.some((e) => e.property_id === propertyId);
+    if (hasHistory) {
+      db.properties[idx].is_active = false;
+      db.properties[idx].archived_at = now;
+      db.properties[idx].updated_at = now;
+      for (const u of db.units) {
+        if (u.property_id === propertyId) {
+          u.is_active = false;
+          u.archived_at = now;
+          u.updated_at = now;
+        }
+      }
+      writeDemoDb(db);
+      return ok({ deleted: false, archived: true, id: propertyId });
     }
     db.units = db.units.filter((u) => u.property_id !== propertyId);
     db.blocks = db.blocks.filter((blk) => blk.property_id !== propertyId);
+    db.cleaningTasks = db.cleaningTasks.filter((t) => t.property_id !== propertyId);
+    db.maintenanceRequests = db.maintenanceRequests.filter((m) => m.property_id !== propertyId);
     db.properties.splice(idx, 1);
     writeDemoDb(db);
-    return ok({ deleted: true, id: propertyId });
+    return ok({ deleted: true, archived: false, id: propertyId });
   }
 
   const auth = await requireAuth("properties:write");
@@ -174,22 +188,46 @@ export async function DELETE(
     .eq("id", propertyId)
     .single();
 
-  if (!before) return apiError(404, "NOT_FOUND", "Property not found.");
+  if (!before) return apiError(404, "NOT_FOUND", "Villa not found.");
 
-  const { count } = await supabase
-    .from("bookings")
-    .select("id", { count: "exact", head: true })
-    .eq("property_id", propertyId);
+  const [bookingsCountRes, expensesCountRes] = await Promise.all([
+    supabase
+      .from("bookings")
+      .select("id", { count: "exact", head: true })
+      .eq("property_id", propertyId),
+    supabase
+      .from("expenses")
+      .select("id", { count: "exact", head: true })
+      .eq("property_id", propertyId),
+  ]);
 
-  if ((count ?? 0) > 0) {
-    return apiError(
-      409,
-      "HAS_BOOKINGS",
-      "This villa has booking history and cannot be deleted. Archive it instead."
-    );
+  const hasHistory =
+    (bookingsCountRes.count ?? 0) > 0 || (expensesCountRes.count ?? 0) > 0;
+
+  if (hasHistory) {
+    await supabase
+      .from("rentable_units")
+      .update({ is_active: false, archived_at: now })
+      .eq("property_id", propertyId);
+    const { error: archErr } = await supabase
+      .from("properties")
+      .update({ is_active: false, archived_at: now })
+      .eq("id", propertyId);
+    if (archErr) return mapDbError(archErr);
+
+    await writeAuditLog(supabase, {
+      actorId: staff.id,
+      action: "property.archived",
+      entityType: "property",
+      entityId: propertyId,
+      beforeData: before,
+    });
+    return ok({ deleted: false, archived: true, id: propertyId });
   }
 
-  // Delete child calendar blocks & rentable units first, then property
+  // No bookings/expenses: clean up child records and permanently delete
+  await supabase.from("cleaning_tasks").delete().eq("property_id", propertyId);
+  await supabase.from("maintenance_requests").delete().eq("property_id", propertyId);
   await supabase.from("calendar_blocks").delete().eq("property_id", propertyId);
   await supabase.from("rentable_units").delete().eq("property_id", propertyId);
   const { error } = await supabase.from("properties").delete().eq("id", propertyId);
@@ -204,5 +242,5 @@ export async function DELETE(
     beforeData: before,
   });
 
-  return ok({ deleted: true, id: propertyId });
+  return ok({ deleted: true, archived: false, id: propertyId });
 }

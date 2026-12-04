@@ -2,7 +2,6 @@
 
 import { useCallback, useEffect, useState } from "react";
 import {
-  Archive,
   BedDouble,
   Building2,
   Pencil,
@@ -322,10 +321,10 @@ export default function PropertiesPage() {
     load();
   }
 
-  async function handleDeleteVilla(prop: Property) {
+  async function handleRemoveVilla(prop: Property) {
     if (
       !window.confirm(
-        `Permanently delete "${prop.name}"? This only works if the villa has zero bookings.`
+        `Remove "${prop.name}" from your villas, Calendar, and FB Poster?`
       )
     ) {
       return;
@@ -337,10 +336,14 @@ export default function PropertiesPage() {
     });
     const json = await res.json();
     if (!res.ok) {
-      setError(json?.error?.message ?? "Failed to delete villa");
+      setError(json?.error?.message ?? "Failed to remove villa");
       return;
     }
-    setNotice(`Deleted "${prop.name}".`);
+    setNotice(
+      json.data?.archived
+        ? `Removed "${prop.name}" from Calendar & FB Poster (past bookings kept safely in Reports).`
+        : `Removed "${prop.name}".`
+    );
     load();
   }
 
@@ -846,29 +849,23 @@ export default function PropertiesPage() {
                   </button>
 
                   <div className="flex items-center gap-1.5">
-                    <button
-                      type="button"
-                      onClick={() => handleToggleArchive(prop)}
-                      className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-50"
-                    >
-                      {isArchived ? (
-                        <>
-                          <RotateCcw className="h-3.5 w-3.5" /> Restore
-                        </>
-                      ) : (
-                        <>
-                          <Archive className="h-3.5 w-3.5" /> Archive
-                        </>
-                      )}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleDeleteVilla(prop)}
-                      className="inline-flex items-center gap-1 rounded-lg border border-rose-200 bg-white px-2.5 py-1.5 text-xs font-medium text-rose-600 hover:bg-rose-50"
-                      title="Delete (only if 0 bookings)"
-                    >
-                      <Trash2 className="h-3.5 w-3.5" /> Delete
-                    </button>
+                    {isArchived ? (
+                      <button
+                        type="button"
+                        onClick={() => handleToggleArchive(prop)}
+                        className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-50"
+                      >
+                        <RotateCcw className="h-3.5 w-3.5" /> Restore
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => handleRemoveVilla(prop)}
+                        className="inline-flex items-center gap-1 rounded-lg border border-rose-200 bg-white px-2.5 py-1.5 text-xs font-medium text-rose-600 hover:bg-rose-50"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" /> Remove
+                      </button>
+                    )}
                   </div>
                 </div>
               </div>
