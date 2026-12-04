@@ -1,15 +1,15 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { toPng } from "html-to-image";
 import {
   Camera,
   Check,
   ChevronLeft,
   ChevronRight,
   Copy,
+  Download,
 } from "lucide-react";
-import { computeBookingQuote, formatPhp } from "@/lib/money";
-import type { PaxPricingTier, PeakDateRange } from "@/lib/types";
 
 interface PublicUnit {
   id: string;
@@ -18,12 +18,6 @@ interface PublicUnit {
   max_guests: number;
   bedrooms: number;
   bathrooms: number;
-  base_nightly_rate_centavos: number;
-  weekend_nightly_rate_centavos: number | null;
-  holiday_nightly_rate_centavos: number | null;
-  cleaning_fee_centavos: number;
-  extra_guest_fee_centavos: number;
-  pricing_tiers: PaxPricingTier[];
   check_in_time: string;
   check_out_time: string;
 }
@@ -59,16 +53,15 @@ export default function PublicAvailabilityPage() {
   const defaultYm = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
   const [month, setMonth] = useState(defaultYm);
   const [businessName, setBusinessName] = useState("Gold & Green Villas");
-  const [peakDates, setPeakDates] = useState<PeakDateRange[]>([]);
   const [units, setUnits] = useState<PublicUnit[]>([]);
   const [unavailable, setUnavailable] = useState<UnavailableRange[]>([]);
   const [selectedUnitId, setSelectedUnitId] = useState("");
   const [screenshotMode, setScreenshotMode] = useState(false);
-  const [checkIn, setCheckIn] = useState("");
-  const [checkOut, setCheckOut] = useState("");
-  const [pax, setPax] = useState("10");
-  const [copiedInquiry, setCopiedInquiry] = useState(false);
   const [copiedCaption, setCopiedCaption] = useState(false);
+  const [savingImage, setSavingImage] = useState(false);
+  const [savedImage, setSavedImage] = useState(false);
+  const [downloadError, setDownloadError] = useState<string | null>(null);
+  const cardRef = useRef<HTMLDivElement>(null);
 
   const load = useCallback(async () => {
     const { start, end } = getMonthMeta(month);
@@ -76,7 +69,6 @@ export default function PublicAvailabilityPage() {
     const json = await res.json();
     if (!res.ok) return;
     setBusinessName(json.data.business_name ?? "Gold & Green Villas");
-    setPeakDates(Array.isArray(json.data.peak_dates) ? json.data.peak_dates : []);
     const list: PublicUnit[] = json.data.units ?? [];
     setUnits(list);
     setUnavailable(json.data.unavailable ?? []);
@@ -110,59 +102,39 @@ export default function PublicAvailabilityPage() {
 
   async function copyFbCaption() {
     if (!selectedUnit) return;
-    const tiersText =
-      selectedUnit.pricing_tiers.length > 0
-        ? selectedUnit.pricing_tiers
-            .map(
-              (t) =>
-                `• ${t.label}${t.rooms_included ? ` (${t.rooms_included} Rooms)` : ""}: ${formatPhp(t.weekday_rate_centavos)}${
-                  t.weekend_rate_centavos
-                    ? ` (Fri–Sun ${formatPhp(t.weekend_rate_centavos)})`
-                    : ""
-                }`
-            )
-            .join("\n")
-        : `• Overnight Rate: ${formatPhp(selectedUnit.base_nightly_rate_centavos)}`;
-
     const caption = `${monthLabel.toUpperCase()} AVAILABILITY — ${selectedUnit.unit_name}\n(${selectedUnit.bedrooms} Rooms • Up to ${selectedUnit.max_guests} Pax • 22-Hour Stay: 2:00 PM In / 11:00 AM Out)\n\nOPEN DATES: ${
       openDays.length > 0 ? openDays.join(", ") : "Fully Booked"
-    }\n\nRATES:\n${tiersText}\n\nMessage us here on Facebook to reserve your date!`;
+    }\n\nMessage us here on Facebook for rates and to reserve your date!`;
 
     await navigator.clipboard.writeText(caption);
     setCopiedCaption(true);
     setTimeout(() => setCopiedCaption(false), 2000);
   }
 
-  let estimateText = "";
-  let quoteTotal: string | null = null;
-  if (selectedUnit && checkIn && checkOut && checkOut > checkIn) {
+  async function downloadScreenshot() {
+    if (!cardRef.current || !selectedUnit || savingImage) return;
+    setSavingImage(true);
+    setDownloadError(null);
     try {
-      const q = computeBookingQuote({
-        checkInDate: checkIn,
-        checkOutDate: checkOut,
-        baseNightlyRateCentavos: selectedUnit.base_nightly_rate_centavos,
-        weekendNightlyRateCentavos: selectedUnit.weekend_nightly_rate_centavos,
-        holidayNightlyRateCentavos: selectedUnit.holiday_nightly_rate_centavos,
-        peakDates,
-        cleaningFeeCentavos: selectedUnit.cleaning_fee_centavos,
-        extraGuestFeePerNightCentavos: selectedUnit.extra_guest_fee_centavos,
-        guestCount: Number(pax) || 10,
-        pricingTiers: selectedUnit.pricing_tiers,
+      const dataUrl = await toPng(cardRef.current, {
+        pixelRatio: 2,
+        cacheBust: true,
       });
-      quoteTotal = formatPhp(q.totalAmountCentavos);
-      estimateText = `Hi! I'd like to inquire about ${selectedUnit.unit_name} for ${checkIn} to ${checkOut} (${q.nights} night(s), 2:00 PM check-in / 11:00 AM check-out) for ${pax} pax${
-        q.appliedTierLabel ? ` (${q.appliedTierLabel})` : ""
-      }. Estimated total: ${quoteTotal}. Is it still available?`;
+      const slug = selectedUnit.unit_name
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, "-")
+        .replace(/^-+|-+$/g, "");
+      const link = document.createElement("a");
+      link.download = `${slug || "villa"}-${month}-availability.png`;
+      link.href = dataUrl;
+      link.click();
+      setSavedImage(true);
+      setTimeout(() => setSavedImage(false), 2000);
     } catch {
-      quoteTotal = null;
+      setDownloadError("Unable to save screenshot image. Please try again.");
+    } finally {
+      setSavingImage(false);
     }
-  }
-
-  async function copyInquiry() {
-    if (!estimateText) return;
-    await navigator.clipboard.writeText(estimateText);
-    setCopiedInquiry(true);
-    setTimeout(() => setCopiedInquiry(false), 1800);
   }
 
   const updatedLabel = new Intl.DateTimeFormat("en-PH", {
@@ -176,7 +148,20 @@ export default function PublicAvailabilityPage() {
       <div className="mx-auto max-w-xl space-y-6">
         {/* Clean Floating Toolbar (hidden in FB Screenshot Mode) */}
         {screenshotMode ? (
-          <div className="flex justify-center">
+          <div className="flex flex-wrap items-center justify-center gap-2">
+            <button
+              type="button"
+              onClick={downloadScreenshot}
+              disabled={savingImage}
+              className="inline-flex items-center gap-1.5 rounded-full bg-[#0F766E] px-4 py-1.5 text-xs font-semibold text-white shadow-md hover:bg-[#115E59] disabled:opacity-60"
+            >
+              {savedImage ? (
+                <Check className="h-3.5 w-3.5" />
+              ) : (
+                <Download className="h-3.5 w-3.5" />
+              )}
+              {savingImage ? "Saving..." : savedImage ? "Saved PNG" : "Save PNG"}
+            </button>
             <button
               type="button"
               onClick={() => setScreenshotMode(false)}
@@ -246,6 +231,19 @@ export default function PublicAvailabilityPage() {
               </button>
               <button
                 type="button"
+                onClick={downloadScreenshot}
+                disabled={savingImage || !selectedUnit}
+                className="inline-flex items-center gap-1 rounded-full bg-[#0F766E] px-3 py-1.5 text-[11px] font-semibold text-white hover:bg-[#115E59] disabled:opacity-60"
+              >
+                {savedImage ? (
+                  <Check className="h-3 w-3" />
+                ) : (
+                  <Download className="h-3 w-3" />
+                )}
+                {savingImage ? "Saving..." : savedImage ? "Saved" : "Save PNG"}
+              </button>
+              <button
+                type="button"
                 onClick={() => setScreenshotMode(true)}
                 className="inline-flex items-center gap-1 rounded-full bg-[#1C1917] px-3 py-1.5 text-[11px] font-semibold text-white hover:bg-stone-800"
               >
@@ -255,11 +253,20 @@ export default function PublicAvailabilityPage() {
           </div>
         )}
 
+        {downloadError && (
+          <p className="text-center text-xs font-medium text-rose-600">
+            {downloadError}
+          </p>
+        )}
+
         {/* ================================================================
             EDITORIAL FACEBOOK 4:5 PORTRAIT POSTER CARD
            ================================================================ */}
         {selectedUnit && (
-          <div className="overflow-hidden rounded-[28px] border border-stone-200/90 bg-white shadow-xl">
+          <div
+            ref={cardRef}
+            className="overflow-hidden rounded-[28px] border border-stone-200/90 bg-white shadow-xl"
+          >
             {/* Editorial Luxury Top Band */}
             <div
               className={`px-8 py-8 text-center text-white ${
@@ -336,60 +343,6 @@ export default function PublicAvailabilityPage() {
                 })}
               </div>
 
-              {/* Clean Horizontal Rate Bar */}
-              {selectedUnit.pricing_tiers.length > 0 ? (
-                <div
-                  className={`mt-7 grid divide-x divide-stone-200 rounded-2xl border border-stone-200 bg-[#FAFAF9] py-3.5 text-center ${
-                    selectedUnit.pricing_tiers.length === 1
-                      ? "grid-cols-1"
-                      : selectedUnit.pricing_tiers.length === 2
-                        ? "grid-cols-2"
-                        : "grid-cols-3"
-                  }`}
-                >
-                  {selectedUnit.pricing_tiers.slice(0, 3).map((t, i) => (
-                    <div key={i} className="px-2">
-                      <div className="text-[11px] font-semibold text-stone-500">{t.label}</div>
-                      {t.rooms_included != null && (
-                        <div className="text-[10px] font-medium text-[#0F766E]">
-                          {t.rooms_included} Rooms Open
-                        </div>
-                      )}
-                      <div className="tabular-nums mt-0.5 text-sm font-bold text-[#1C1917]">
-                        {formatPhp(t.weekday_rate_centavos)}
-                      </div>
-                      {t.weekend_rate_centavos != null && (
-                        <div className="tabular-nums text-[10px] font-medium text-[#A16207]">
-                          Fri–Sun {formatPhp(t.weekend_rate_centavos)}
-                        </div>
-                      )}
-                    </div>
-                  ))}
-                </div>
-              ) : (
-                <div
-                  className={`mt-7 grid divide-x divide-stone-200 rounded-2xl border border-stone-200 bg-[#FAFAF9] py-3.5 text-center ${
-                    selectedUnit.weekend_nightly_rate_centavos != null
-                      ? "grid-cols-2"
-                      : "grid-cols-1"
-                  }`}
-                >
-                  <div className="px-2">
-                    <div className="text-[11px] font-semibold text-stone-500">Mon–Thu Rate</div>
-                    <div className="tabular-nums mt-0.5 text-sm font-bold text-[#1C1917]">
-                      {formatPhp(selectedUnit.base_nightly_rate_centavos)}
-                    </div>
-                  </div>
-                  {selectedUnit.weekend_nightly_rate_centavos != null && (
-                    <div className="px-2">
-                      <div className="text-[11px] font-semibold text-stone-500">Fri–Sun Rate</div>
-                      <div className="tabular-nums mt-0.5 text-sm font-bold text-[#A16207]">
-                        {formatPhp(selectedUnit.weekend_nightly_rate_centavos)}
-                      </div>
-                    </div>
-                  )}
-                </div>
-              )}
             </div>
 
             {/* Minimal Luxury Footer */}
@@ -399,77 +352,6 @@ export default function PublicAvailabilityPage() {
               </span>
               <span className="text-stone-400">Updated {updatedLabel}</span>
             </div>
-          </div>
-        )}
-
-        {/* Guest Rate Estimator (hidden in Screenshot Mode) */}
-        {selectedUnit && !screenshotMode && (
-          <div className="rounded-2xl border border-stone-200 bg-white p-6 shadow-2xs space-y-4">
-            <h3 className="font-display text-base font-bold text-[#1C1917]">
-              Quick Rate Estimator
-            </h3>
-            <div className="grid gap-3 sm:grid-cols-3">
-              <div>
-                <label className="mb-1 block text-xs text-stone-500">Check-in (2 PM)</label>
-                <input
-                  type="date"
-                  value={checkIn}
-                  onChange={(e) => {
-                    const nextIn = e.target.value;
-                    setCheckIn(nextIn);
-                    if (nextIn && (!checkOut || checkOut <= nextIn)) {
-                      const d = new Date(`${nextIn}T00:00:00Z`);
-                      d.setUTCDate(d.getUTCDate() + 1);
-                      setCheckOut(d.toISOString().slice(0, 10));
-                    }
-                  }}
-                  className="w-full rounded-xl border border-stone-300 px-3 py-2 text-sm"
-                />
-              </div>
-              <div>
-                <label className="mb-1 block text-xs text-stone-500">Check-out (11 AM)</label>
-                <input
-                  type="date"
-                  value={checkOut}
-                  onChange={(e) => setCheckOut(e.target.value)}
-                  className="w-full rounded-xl border border-stone-300 px-3 py-2 text-sm"
-                />
-              </div>
-              <div>
-                <label className="mb-1 block text-xs text-stone-500">
-                  Pax (Max {selectedUnit.max_guests})
-                </label>
-                <input
-                  type="number"
-                  min={1}
-                  max={selectedUnit.max_guests}
-                  value={pax}
-                  onChange={(e) => setPax(e.target.value)}
-                  className="w-full rounded-xl border border-stone-300 px-3 py-2 text-sm"
-                />
-              </div>
-            </div>
-
-            {quoteTotal && (
-              <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-amber-50/80 px-4 py-3.5">
-                <div>
-                  <div className="text-[11px] font-semibold uppercase tracking-wider text-amber-900">
-                    Estimated Total
-                  </div>
-                  <div className="tabular-nums text-xl font-bold text-[#1C1917]">
-                    {quoteTotal}
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  onClick={copyInquiry}
-                  className="inline-flex items-center gap-1.5 rounded-full bg-[#1C1917] px-4 py-2 text-xs font-semibold text-white hover:bg-stone-800"
-                >
-                  {copiedInquiry ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
-                  {copiedInquiry ? "Copied!" : "Copy Inquiry for FB"}
-                </button>
-              </div>
-            )}
           </div>
         )}
       </div>
