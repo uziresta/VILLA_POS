@@ -216,14 +216,21 @@ export async function PATCH(
     }
     b.updated_at = new Date().toISOString();
 
-    const derived = derivePaymentStatus({
-      totalAmountCentavos: b.total_amount_centavos,
-      depositRequiredCentavos: b.deposit_required_centavos,
-      paymentDeadline: b.payment_deadline,
-      bookingStatus: b.status,
-      transactions: db.payments.filter((p) => p.booking_id === b.id),
-    });
-    b.payment_status = derived.paymentStatus;
+    if (parsed.data.payment_status !== undefined) {
+      b.payment_status = parsed.data.payment_status;
+    } else {
+      const txs = db.payments.filter((p) => p.booking_id === b.id);
+      if (txs.length > 0) {
+        const derived = derivePaymentStatus({
+          totalAmountCentavos: b.total_amount_centavos,
+          depositRequiredCentavos: b.deposit_required_centavos,
+          paymentDeadline: b.payment_deadline,
+          bookingStatus: b.status,
+          transactions: txs,
+        });
+        b.payment_status = derived.paymentStatus;
+      }
+    }
 
     writeDemoDb(db);
     return ok(enrichBooking(db, b));
@@ -334,27 +341,30 @@ export async function PATCH(
     updatePayload.total_amount_centavos = quote.totalAmountCentavos;
   }
 
-  // Keep payment_status consistent whenever total or deposit changed
+  // Keep payment_status consistent if ledger transactions exist and caller didn't toggle payment_status directly
   if (
-    updatePayload.total_amount_centavos !== undefined ||
-    updatePayload.deposit_required_centavos !== undefined
+    parsed.data.payment_status === undefined &&
+    (updatePayload.total_amount_centavos !== undefined ||
+      updatePayload.deposit_required_centavos !== undefined)
   ) {
     const { data: txs } = await supabase
       .from("payment_transactions")
       .select("entry_type, amount_centavos, verification_status")
       .eq("booking_id", bookingId);
-    const derived = derivePaymentStatus({
-      totalAmountCentavos: Number(
-        updatePayload.total_amount_centavos ?? before.total_amount_centavos
-      ),
-      depositRequiredCentavos: Number(
-        updatePayload.deposit_required_centavos ?? before.deposit_required_centavos
-      ),
-      paymentDeadline: (updatePayload.payment_deadline as string | null) ?? before.payment_deadline,
-      bookingStatus: before.status,
-      transactions: txs ?? [],
-    });
-    updatePayload.payment_status = derived.paymentStatus;
+    if ((txs ?? []).length > 0) {
+      const derived = derivePaymentStatus({
+        totalAmountCentavos: Number(
+          updatePayload.total_amount_centavos ?? before.total_amount_centavos
+        ),
+        depositRequiredCentavos: Number(
+          updatePayload.deposit_required_centavos ?? before.deposit_required_centavos
+        ),
+        paymentDeadline: (updatePayload.payment_deadline as string | null) ?? before.payment_deadline,
+        bookingStatus: before.status,
+        transactions: txs ?? [],
+      });
+      updatePayload.payment_status = derived.paymentStatus;
+    }
   }
 
   const { data, error } = await supabase
@@ -370,7 +380,12 @@ export async function PATCH(
 
   await writeAuditLog(supabase, {
     actorId: staff.id,
-    action: "booking.updated",
+    action:
+      parsed.data.payment_status === "fully_paid"
+        ? "booking.marked_paid"
+        : parsed.data.payment_status === "unpaid"
+          ? "booking.marked_unpaid"
+          : "booking.updated",
     entityType: "booking",
     entityId: bookingId,
     beforeData: before,

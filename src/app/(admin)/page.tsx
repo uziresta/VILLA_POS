@@ -21,7 +21,7 @@ import {
   LoadingState,
   PageHeader,
 } from "@/components/ui";
-import type { BookingStatus } from "@/lib/types";
+import type { BookingStatus, PaymentStatus } from "@/lib/types";
 
 interface DashboardData {
   date: string;
@@ -32,6 +32,7 @@ interface DashboardData {
   check_ins_today: number;
   check_outs_today: number;
   monthly_bookings_count: number;
+  monthly_unpaid_count?: number;
   monthly_revenue_centavos: number;
   monthly_expenses_centavos: number;
   monthly_net_profit_centavos: number;
@@ -40,6 +41,7 @@ interface DashboardData {
     id: string;
     booking_ref: string;
     status: BookingStatus;
+    payment_status?: PaymentStatus;
     check_in_date: string;
     check_out_date: string;
     total_amount_centavos: number;
@@ -113,7 +115,11 @@ export default function DashboardPage() {
         <MetricCard
           label="Month Revenue"
           value={formatPhp(data.monthly_revenue_centavos)}
-          sub={`${data.monthly_bookings_count} booking(s) this month`}
+          sub={
+            data.monthly_unpaid_count
+              ? `${data.monthly_bookings_count} paid · ${data.monthly_unpaid_count} unpaid`
+              : `${data.monthly_bookings_count} verified paid booking(s)`
+          }
           icon={<Wallet className="h-4 w-4 text-[#0F766E]" aria-hidden="true" />}
           valueClass="text-[#0F766E]"
         />
@@ -160,10 +166,10 @@ export default function DashboardPage() {
             <table className="w-full text-left text-sm">
               <thead className="border-b border-zinc-200/80 bg-[#F4F4F2] text-[11px] font-semibold uppercase tracking-wider text-zinc-500">
                 <tr>
-                  <th className="px-5 py-2.5">Guest</th>
+                  <th className="px-5 py-2.5">Guest &amp; Ref #</th>
                   <th className="px-4 py-2.5">Villa</th>
                   <th className="px-4 py-2.5">Dates</th>
-                  <th className="px-4 py-2.5">Notes</th>
+                  <th className="px-4 py-2.5">Status</th>
                   <th className="px-5 py-2.5 text-right">Price</th>
                 </tr>
               </thead>
@@ -172,9 +178,13 @@ export default function DashboardPage() {
                   const villaName = pickName(b.property, "name", pickName(b.rentable_unit, "name", "Villa"));
                   const guestName = pickName(b.guest, "full_name", "Guest");
                   const isGold = villaName.toLowerCase().includes("gold");
+                  const isPaid = b.payment_status === "fully_paid";
                   return (
                     <tr key={b.id} className="transition hover:bg-zinc-50/80">
-                      <td className="px-5 py-3 font-medium text-zinc-900">{guestName}</td>
+                      <td className="px-5 py-3">
+                        <div className="font-medium text-zinc-900">{guestName}</div>
+                        <div className="font-mono text-[11px] text-zinc-400">{b.booking_ref}</div>
+                      </td>
                       <td className="px-4 py-3">
                         <span className="inline-flex items-center gap-1.5 text-xs font-medium text-zinc-700">
                           <span
@@ -187,8 +197,16 @@ export default function DashboardPage() {
                       <td className="tabular-nums px-4 py-3 text-xs text-zinc-600">
                         {b.check_in_date} → {b.check_out_date}
                       </td>
-                      <td className="max-w-[220px] truncate px-4 py-3 text-xs text-zinc-500">
-                        {b.special_requests || "—"}
+                      <td className="px-4 py-3">
+                        <span
+                          className={`inline-flex rounded-full px-2 py-0.5 text-[11px] font-semibold ${
+                            isPaid
+                              ? "bg-emerald-50 text-emerald-700"
+                              : "bg-amber-50 text-amber-800"
+                          }`}
+                        >
+                          {isPaid ? "Paid" : "Unpaid"}
+                        </span>
                       </td>
                       <td className="tabular-nums px-5 py-3 text-right text-xs font-semibold text-zinc-900">
                         {formatPhp(b.total_amount_centavos)}

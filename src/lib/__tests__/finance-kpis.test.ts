@@ -410,6 +410,7 @@ describe("buildTwoVillaAnalytics — Gold, Green, Shared & Monthly Trends", () =
       id: "b1",
       property_id: "prop-gold",
       status: "confirmed" as const,
+      payment_status: "fully_paid" as const,
       check_in_date: "2026-11-10",
       check_out_date: "2026-11-12",
       nights: 2,
@@ -419,15 +420,27 @@ describe("buildTwoVillaAnalytics — Gold, Green, Shared & Monthly Trends", () =
       id: "b2",
       property_id: "prop-green",
       status: "confirmed" as const,
+      payment_status: "fully_paid" as const,
       check_in_date: "2026-12-05",
       check_out_date: "2026-12-06",
       nights: 1,
       total_amount_centavos: 1_500_000, // ₱15,000
     },
     {
+      id: "b-unpaid",
+      property_id: "prop-green",
+      status: "confirmed" as const,
+      payment_status: "unpaid" as const,
+      check_in_date: "2026-12-10",
+      check_out_date: "2026-12-11",
+      nights: 1,
+      total_amount_centavos: 1_800_000, // excluded until marked Paid
+    },
+    {
       id: "b3",
       property_id: "prop-gold",
       status: "cancelled" as const,
+      payment_status: "unpaid" as const,
       check_in_date: "2026-12-08",
       check_out_date: "2026-12-09",
       nights: 1,
@@ -456,6 +469,8 @@ describe("buildTwoVillaAnalytics — Gold, Green, Shared & Monthly Trends", () =
     expect(res.total_expenses_centavos).toBe(1_500_000);
     expect(res.net_profit_centavos).toBe(3_000_000);
     expect(res.bookings_count).toBe(2);
+    expect(res.unpaid_bookings_count).toBe(1);
+    expect(res.unpaid_revenue_centavos).toBe(1_800_000);
 
     const gold = res.by_property.find((p) => p.property_id === "prop-gold")!;
     const green = res.by_property.find((p) => p.property_id === "prop-green")!;

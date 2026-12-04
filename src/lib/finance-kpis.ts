@@ -384,6 +384,7 @@ export interface TwoVillaBookingInput {
   id: string;
   property_id: string;
   status: BookingStatus;
+  payment_status: PaymentStatus;
   check_in_date: string;
   check_out_date: string;
   nights: number;
@@ -430,6 +431,8 @@ export interface TwoVillaAnalyticsReport {
   total_expenses_centavos: number;
   net_profit_centavos: number;
   bookings_count: number;
+  unpaid_bookings_count: number;
+  unpaid_revenue_centavos: number;
   nights_sold: number;
   available_unit_nights: number;
   occupancy_rate_percent: number;
@@ -514,6 +517,8 @@ export function buildTwoVillaAnalytics(params: {
   let totalRevenue = 0;
   let totalBookings = 0;
   let totalNightsSold = 0;
+  let unpaidBookingsCount = 0;
+  let unpaidRevenue = 0;
 
   for (const b of params.bookings) {
     if (!CONFIRMED_REVENUE_BOOKING_STATUSES.has(b.status)) continue;
@@ -521,6 +526,12 @@ export function buildTwoVillaAnalytics(params: {
     if (filterPropId && b.property_id !== filterPropId) continue;
 
     const rev = Math.max(0, Math.trunc(b.total_amount_centavos));
+    if (b.payment_status !== "fully_paid") {
+      unpaidBookingsCount += 1;
+      unpaidRevenue += rev;
+      continue;
+    }
+
     const nights = Math.max(0, Math.trunc(b.nights));
     totalRevenue += rev;
     totalBookings += 1;
@@ -603,6 +614,8 @@ export function buildTwoVillaAnalytics(params: {
     total_expenses_centavos: totalExpenses,
     net_profit_centavos: totalRevenue - totalExpenses,
     bookings_count: totalBookings,
+    unpaid_bookings_count: unpaidBookingsCount,
+    unpaid_revenue_centavos: unpaidRevenue,
     nights_sold: totalNightsSold,
     available_unit_nights: availableUnitNights,
     occupancy_rate_percent: occupancyRatePercent,

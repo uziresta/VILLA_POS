@@ -130,6 +130,7 @@ export const updateBookingSchema = z
     check_out_date: isoDate.optional(),
     guest_count: z.number().int().min(1).max(100).optional(),
     total_amount_centavos: nonNegInt.optional(),
+    payment_status: z.enum(["unpaid", "fully_paid"]).optional(),
     discount_centavos: nonNegInt.optional(),
     tax_centavos: nonNegInt.optional(),
     deposit_required_centavos: nonNegInt.optional(),

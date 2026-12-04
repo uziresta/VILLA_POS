@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import Link from "next/link";
 import { Download } from "lucide-react";
 import {
   AlertBanner,
@@ -270,12 +271,28 @@ export default function AnalyticsPage() {
 
       {report && (
         <>
+          {report.unpaid_bookings_count > 0 && (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50/70 px-4 py-2.5 text-xs text-amber-900">
+              <span>
+                <strong>{report.unpaid_bookings_count} unpaid booking(s)</strong> (
+                {formatPhp(report.unpaid_revenue_centavos)}) are excluded until verified as{" "}
+                <strong>Paid</strong>.
+              </span>
+              <Link
+                href="/bookings?payment=unpaid"
+                className="font-semibold text-amber-900 underline hover:text-amber-700"
+              >
+                Verify in Bookings →
+              </Link>
+            </div>
+          )}
+
           {/* Core Financial & Occupancy KPIs */}
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
             <StatCard
               label="Total Revenue"
               value={formatPhp(report.total_revenue_centavos)}
-              subtext={`${report.bookings_count} booking(s)`}
+              subtext={`${report.bookings_count} verified paid`}
               accent="text-[#0F766E]"
             />
             <StatCard

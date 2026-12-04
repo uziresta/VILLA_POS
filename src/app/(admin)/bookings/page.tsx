@@ -1,7 +1,17 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Download, Pencil, Plus, Trash2 } from "lucide-react";
+import {
+  CalendarSearch,
+  CheckCircle2,
+  Download,
+  Pencil,
+  Plus,
+  RotateCcw,
+  Search,
+  Trash2,
+  X,
+} from "lucide-react";
 import { EditBookingModal } from "@/components/EditBookingModal";
 import {
   AlertBanner,
@@ -21,8 +31,12 @@ export default function BookingsPage() {
   const [bookings, setBookings] = useState<Booking[]>([]);
   const [properties, setProperties] = useState<Property[]>([]);
   const [villaFilter, setVillaFilter] = useState<string>("all");
+  const [paymentFilter, setPaymentFilter] = useState<"all" | "paid" | "unpaid">("all");
+  const [dateFilter, setDateFilter] = useState<string>("");
+  const [searchQuery, setSearchQuery] = useState<string>("");
   const [showForm, setShowForm] = useState(false);
   const [editBooking, setEditBooking] = useState<Booking | null>(null);
+  const [togglingId, setTogglingId] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -53,7 +67,6 @@ export default function BookingsPage() {
     [properties]
   );
 
-  // Pre-fill from Calendar "Book" link or Header "+ New Booking"
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     if (params.get("new") === "1") {
@@ -70,9 +83,12 @@ export default function BookingsPage() {
         }));
       }
     }
+    const filterParam = params.get("payment");
+    if (filterParam === "unpaid" || filterParam === "paid") {
+      setPaymentFilter(filterParam);
+    }
   }, []);
 
-  // Default villa selection once units load
   useEffect(() => {
     if (!form.rentable_unit_id && allUnits.length > 0) {
       setForm((prev) => ({ ...prev, rentable_unit_id: allUnits[0].id }));
@@ -81,10 +97,15 @@ export default function BookingsPage() {
 
   const load = useCallback(async () => {
     setError(null);
-    const qs = villaFilter !== "all" ? `?unit_id=${villaFilter}` : "";
+    const params = new URLSearchParams();
+    if (villaFilter !== "all") params.set("unit_id", villaFilter);
+    if (paymentFilter !== "all") params.set("payment_status", paymentFilter);
+    if (dateFilter) params.set("date", dateFilter);
+    const qs = params.toString() ? `?${params.toString()}` : "";
+
     const [bRes, pRes] = await Promise.all([
-      fetch(`/api/v1/bookings${qs}`),
-      fetch("/api/v1/properties?include_units=true"),
+      fetch(`/api/v1/bookings${qs}`, { cache: "no-store" }),
+      fetch("/api/v1/properties?include_units=true", { cache: "no-store" }),
     ]);
     const [bJson, pJson] = await Promise.all([bRes.json(), pRes.json()]);
     if (!bRes.ok) {
@@ -93,13 +114,12 @@ export default function BookingsPage() {
     }
     setBookings(bJson.data ?? []);
     setProperties(pJson.data ?? []);
-  }, [villaFilter]);
+  }, [villaFilter, paymentFilter, dateFilter]);
 
   useEffect(() => {
     load();
   }, [load]);
 
-  // Live overlap check while filling the form
   useEffect(() => {
     if (
       !showForm ||
@@ -196,7 +216,7 @@ export default function BookingsPage() {
       }
 
       setNotice(
-        `Saved booking for ${form.guest_name.trim()} (${form.check_in_date} → ${form.check_out_date}). Calendar & Analytics updated.`
+        `Saved ${json.data?.booking_ref ?? "booking"} for ${form.guest_name.trim()} as Unpaid. Click Paid once verified to include it in Analytics.`
       );
       setForm((prev) => ({
         ...prev,
@@ -211,8 +231,40 @@ export default function BookingsPage() {
     }
   }
 
+  async function togglePaid(b: Booking, nextPaid: boolean) {
+    setError(null);
+    setNotice(null);
+    setTogglingId(b.id);
+    try {
+      const res = await fetch(`/api/v1/bookings/${b.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          payment_status: nextPaid ? "fully_paid" : "unpaid",
+        }),
+      });
+      const json = await res.json().catch(() => null);
+      if (!res.ok) {
+        setError(json?.error?.message ?? "Failed to update payment verification");
+        return;
+      }
+      setNotice(
+        nextPaid
+          ? `${b.booking_ref} (${b.guest?.full_name ?? "Guest"}) marked Paid — now reflected in Analytics.`
+          : `${b.booking_ref} (${b.guest?.full_name ?? "Guest"}) reverted to Unpaid — excluded from Analytics.`
+      );
+      await load();
+    } finally {
+      setTogglingId(null);
+    }
+  }
+
   async function handleQuickDelete(b: Booking) {
-    if (!window.confirm(`Delete booking for ${b.guest?.full_name ?? "Guest"} (${b.check_in_date} → ${b.check_out_date})?`)) {
+    if (
+      !window.confirm(
+        `Delete booking ${b.booking_ref} for ${b.guest?.full_name ?? "Guest"} (${b.check_in_date} → ${b.check_out_date})?`
+      )
+    ) {
       return;
     }
     setError(null);
@@ -225,11 +277,23 @@ export default function BookingsPage() {
     await load();
   }
 
+  const visibleBookings = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return bookings;
+    return bookings.filter((b) => {
+      const ref = b.booking_ref.toLowerCase();
+      const guest = (b.guest?.full_name ?? "").toLowerCase();
+      const villa = (b.property?.name ?? b.rentable_unit?.name ?? "").toLowerCase();
+      const notes = (b.special_requests ?? "").toLowerCase();
+      return ref.includes(q) || guest.includes(q) || villa.includes(q) || notes.includes(q);
+    });
+  }, [bookings, searchQuery]);
+
   function exportCsv() {
     downloadCsv(
-      `villa-pos-bookings-${today}.csv`,
-      ["Ref", "Villa", "Guest", "Check-in", "Check-out", "Nights", "Price (PHP)", "Notes"],
-      bookings.map((b) => [
+      `villa-pos-booking-records-${today}.csv`,
+      ["Reference #", "Villa", "Guest", "Check-in", "Check-out", "Nights", "Price (PHP)", "Payment", "Notes"],
+      visibleBookings.map((b) => [
         b.booking_ref,
         b.property?.name ?? b.rentable_unit?.name ?? "",
         b.guest?.full_name ?? "",
@@ -237,18 +301,24 @@ export default function BookingsPage() {
         b.check_out_date,
         b.nights,
         (b.total_amount_centavos / 100).toFixed(2),
+        b.payment_status === "fully_paid" ? "Paid" : "Unpaid",
         b.special_requests ?? "",
       ])
     );
   }
 
-  const totalRevenue = bookings.reduce((s, b) => s + b.total_amount_centavos, 0);
+  const paidTotal = visibleBookings
+    .filter((b) => b.payment_status === "fully_paid")
+    .reduce((s, b) => s + b.total_amount_centavos, 0);
+  const unpaidTotal = visibleBookings
+    .filter((b) => b.payment_status !== "fully_paid")
+    .reduce((s, b) => s + b.total_amount_centavos, 0);
 
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Bookings"
-        description={`${bookings.length} booking(s) · Total ${formatPhp(totalRevenue)}`}
+        title="Bookings & Records"
+        description={`${visibleBookings.length} record(s) · Verified Paid ${formatPhp(paidTotal)} · Unpaid ${formatPhp(unpaidTotal)}`}
         actions={
           <>
             <button type="button" onClick={exportCsv} className={BTN_SECONDARY}>
@@ -354,64 +424,160 @@ export default function BookingsPage() {
 
             {conflictWarning && <AlertBanner variant="warning" message={conflictWarning} />}
 
-            <div className="flex items-center justify-end gap-2">
-              <button
-                type="button"
-                onClick={() => setShowForm(false)}
-                className={BTN_SECONDARY}
-              >
-                Cancel
-              </button>
-              <button
-                type="submit"
-                disabled={saving || Boolean(conflictWarning)}
-                className={BTN_PRIMARY}
-              >
-                {saving ? "Saving..." : "Save Booking"}
-              </button>
+            <div className="flex items-center justify-between gap-2">
+              <p className="text-xs text-zinc-500">
+                New bookings start as <strong>Unpaid</strong>. Verify payment with the{" "}
+                <strong>Paid</strong> button to reflect them in Analytics.
+              </p>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setShowForm(false)}
+                  className={BTN_SECONDARY}
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={saving || Boolean(conflictWarning)}
+                  className={BTN_PRIMARY}
+                >
+                  {saving ? "Saving..." : "Save Booking"}
+                </button>
+              </div>
             </div>
           </form>
         </Card>
       )}
 
-      {/* Villa Filter Pills */}
-      <div className="inline-flex rounded-full border border-zinc-200 bg-white p-0.5 text-xs shadow-2xs">
-        <button
-          type="button"
-          onClick={() => setVillaFilter("all")}
-          className={`rounded-full px-3.5 py-1.5 font-semibold transition ${
-            villaFilter === "all"
-              ? "bg-zinc-900 text-white"
-              : "text-zinc-600 hover:text-zinc-900"
-          }`}
-        >
-          All Villas
-        </button>
-        {allUnits.map((u) => (
-          <button
-            key={u.id}
-            type="button"
-            onClick={() => setVillaFilter(u.id)}
-            className={`rounded-full px-3.5 py-1.5 font-semibold transition ${
-              villaFilter === u.id
-                ? u.isGold
-                  ? "bg-[#A16207] text-white"
-                  : "bg-[#0F766E] text-white"
-                : "text-zinc-600 hover:text-zinc-900"
-            }`}
-          >
-            {u.propertyName}
-          </button>
-        ))}
-      </div>
+      {/* Records Lookup: Who booked on this day + Ref # / Guest Search + Filters */}
+      <Card className="p-4 space-y-3">
+        <div className="grid gap-3 md:grid-cols-12">
+          <div className="md:col-span-5">
+            <label
+              htmlFor="records-date"
+              className="mb-1 flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-zinc-500"
+            >
+              <CalendarSearch className="h-3.5 w-3.5 text-[#0F766E]" aria-hidden="true" />
+              Who Booked on This Day
+            </label>
+            <div className="flex items-center gap-1.5">
+              <input
+                id="records-date"
+                type="date"
+                value={dateFilter}
+                onChange={(e) => setDateFilter(e.target.value)}
+                className={`${INPUT_CLASS} tabular-nums`}
+              />
+              <button
+                type="button"
+                onClick={() => setDateFilter(today)}
+                className="shrink-0 rounded-lg border border-zinc-200 bg-white px-2.5 py-2 text-xs font-medium text-zinc-700 hover:bg-zinc-50"
+              >
+                Today
+              </button>
+              {dateFilter && (
+                <button
+                  type="button"
+                  onClick={() => setDateFilter("")}
+                  aria-label="Clear date filter"
+                  className="shrink-0 rounded-lg border border-zinc-200 p-2 text-zinc-500 hover:bg-zinc-50"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              )}
+            </div>
+          </div>
 
-      {/* Bookings Table */}
+          <div className="md:col-span-7">
+            <label
+              htmlFor="records-search"
+              className="mb-1 flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-zinc-500"
+            >
+              <Search className="h-3.5 w-3.5 text-zinc-400" aria-hidden="true" />
+              Find by Reference # or Guest Name
+            </label>
+            <input
+              id="records-search"
+              placeholder="e.g. VPOS-202612-0001 or Maria Santos"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              className={INPUT_CLASS}
+            />
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-zinc-100 pt-3">
+          <div className="inline-flex flex-wrap rounded-full border border-zinc-200 bg-zinc-50 p-0.5 text-xs">
+            <button
+              type="button"
+              onClick={() => setVillaFilter("all")}
+              className={`rounded-full px-3.5 py-1.5 font-semibold transition ${
+                villaFilter === "all"
+                  ? "bg-zinc-900 text-white"
+                  : "text-zinc-600 hover:text-zinc-900"
+              }`}
+            >
+              All Villas
+            </button>
+            {allUnits.map((u) => (
+              <button
+                key={u.id}
+                type="button"
+                onClick={() => setVillaFilter(u.id)}
+                className={`rounded-full px-3.5 py-1.5 font-semibold transition ${
+                  villaFilter === u.id
+                    ? u.isGold
+                      ? "bg-[#A16207] text-white"
+                      : "bg-[#0F766E] text-white"
+                    : "text-zinc-600 hover:text-zinc-900"
+                }`}
+              >
+                {u.propertyName}
+              </button>
+            ))}
+          </div>
+
+          <div className="inline-flex rounded-full border border-zinc-200 bg-zinc-50 p-0.5 text-xs">
+            {(
+              [
+                ["all", "All Status"],
+                ["paid", "Paid"],
+                ["unpaid", "Unpaid"],
+              ] as const
+            ).map(([val, label]) => (
+              <button
+                key={val}
+                type="button"
+                onClick={() => setPaymentFilter(val)}
+                className={`rounded-full px-3 py-1.5 font-semibold transition ${
+                  paymentFilter === val
+                    ? val === "paid"
+                      ? "bg-[#0F766E] text-white"
+                      : val === "unpaid"
+                        ? "bg-amber-600 text-white"
+                        : "bg-zinc-900 text-white"
+                    : "text-zinc-600 hover:text-zinc-900"
+                }`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        </div>
+      </Card>
+
+      {/* Booking Records Table */}
       <Card className="overflow-hidden">
-        {bookings.length === 0 ? (
+        {visibleBookings.length === 0 ? (
           <div className="p-6">
             <EmptyState
-              title="No bookings found"
-              description="Click New Booking above to add a stay for Gold Villa or Green Villa."
+              title={dateFilter ? `No bookings on ${dateFilter}` : "No booking records found"}
+              description={
+                dateFilter || searchQuery || paymentFilter !== "all"
+                  ? "Try clearing the date, search, or status filter."
+                  : "Click New Booking above to add a stay for Gold Villa or Green Villa."
+              }
             />
           </div>
         ) : (
@@ -419,20 +585,27 @@ export default function BookingsPage() {
             <table className="w-full text-left text-sm">
               <thead className="border-b border-zinc-200/80 bg-[#F4F4F2] text-[11px] font-semibold uppercase tracking-wider text-zinc-500">
                 <tr>
+                  <th className="px-4 py-2.5">Ref #</th>
                   <th className="px-4 py-2.5">Villa</th>
                   <th className="px-4 py-2.5">Guest</th>
                   <th className="px-4 py-2.5">Dates</th>
                   <th className="px-4 py-2.5 text-right">Price</th>
-                  <th className="px-4 py-2.5">Notes</th>
+                  <th className="px-4 py-2.5">Verification</th>
                   <th className="px-4 py-2.5 text-right">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-zinc-100">
-                {bookings.map((b) => {
+                {visibleBookings.map((b) => {
                   const villaName = b.property?.name ?? b.rentable_unit?.name ?? "Villa";
                   const isGold = villaName.toLowerCase().includes("gold");
+                  const isPaid = b.payment_status === "fully_paid";
+                  const isBusy = togglingId === b.id;
+
                   return (
                     <tr key={b.id} className="transition hover:bg-zinc-50/80">
+                      <td className="px-4 py-3 font-mono text-xs font-semibold text-zinc-700">
+                        {b.booking_ref}
+                      </td>
                       <td className="px-4 py-3">
                         <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-zinc-800">
                           <span
@@ -448,7 +621,11 @@ export default function BookingsPage() {
                         <div className="font-medium text-zinc-900">
                           {b.guest?.full_name ?? "Guest"}
                         </div>
-                        <div className="font-mono text-[11px] text-zinc-400">{b.booking_ref}</div>
+                        {b.special_requests && (
+                          <div className="max-w-[200px] truncate text-[11px] text-zinc-400">
+                            {b.special_requests}
+                          </div>
+                        )}
                       </td>
                       <td className="tabular-nums px-4 py-3 text-xs text-zinc-700">
                         {b.check_in_date} → {b.check_out_date}
@@ -457,11 +634,40 @@ export default function BookingsPage() {
                       <td className="tabular-nums px-4 py-3 text-right font-semibold text-zinc-900">
                         {formatPhp(b.total_amount_centavos)}
                       </td>
-                      <td className="max-w-[220px] truncate px-4 py-3 text-xs text-zinc-500">
-                        {b.special_requests || "—"}
+                      <td className="px-4 py-3">
+                        {isPaid ? (
+                          <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-700 ring-1 ring-emerald-200/80">
+                            <CheckCircle2 className="h-3 w-3" aria-hidden="true" /> Paid
+                          </span>
+                        ) : (
+                          <span className="inline-flex items-center rounded-full bg-amber-50 px-2.5 py-0.5 text-[11px] font-semibold text-amber-800 ring-1 ring-amber-200/80">
+                            Unpaid
+                          </span>
+                        )}
                       </td>
                       <td className="px-4 py-3 text-right">
-                        <div className="inline-flex items-center gap-1">
+                        <div className="inline-flex items-center gap-1.5">
+                          {isPaid ? (
+                            <button
+                              type="button"
+                              disabled={isBusy}
+                              onClick={() => togglePaid(b, false)}
+                              className="inline-flex items-center gap-1 rounded-md border border-amber-300 bg-amber-50 px-2.5 py-1 text-xs font-semibold text-amber-800 hover:bg-amber-100 disabled:opacity-50"
+                            >
+                              <RotateCcw className="h-3 w-3" aria-hidden="true" />
+                              Undo Paid
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              disabled={isBusy}
+                              onClick={() => togglePaid(b, true)}
+                              className="inline-flex items-center gap-1 rounded-md bg-[#0F766E] px-2.5 py-1 text-xs font-semibold text-white hover:bg-[#115E59] disabled:opacity-50"
+                            >
+                              <CheckCircle2 className="h-3 w-3" aria-hidden="true" />
+                              Paid
+                            </button>
+                          )}
                           <button
                             type="button"
                             onClick={() => setEditBooking(b)}

@@ -23,12 +23,18 @@ export async function GET(request: NextRequest) {
     const status = request.nextUrl.searchParams.get("status");
     const propertyId = request.nextUrl.searchParams.get("property_id");
     const unitId = request.nextUrl.searchParams.get("unit_id");
+    const paymentStatus = request.nextUrl.searchParams.get("payment_status");
+    const dateOn = request.nextUrl.searchParams.get("date");
     const items = db.bookings
       .filter((b) => {
         if (status && b.status !== status) return false;
         if (!status && (b.status === "cancelled" || b.status === "no_show")) return false;
         if (propertyId && b.property_id !== propertyId) return false;
         if (unitId && b.rentable_unit_id !== unitId) return false;
+        if (paymentStatus === "paid" && b.payment_status !== "fully_paid") return false;
+        if (paymentStatus === "unpaid" && b.payment_status === "fully_paid") return false;
+        if (paymentStatus && paymentStatus !== "paid" && paymentStatus !== "unpaid" && b.payment_status !== paymentStatus) return false;
+        if (dateOn && !(b.check_in_date <= dateOn && b.check_out_date > dateOn)) return false;
         return true;
       })
       .sort((a, b) => b.check_in_date.localeCompare(a.check_in_date))
@@ -59,6 +65,7 @@ export async function GET(request: NextRequest) {
   const source = sp.get("source");
   const checkInFrom = sp.get("check_in_from");
   const checkInTo = sp.get("check_in_to");
+  const dateOn = sp.get("date");
   const search = sp.get("search")?.trim();
 
   if (propertyId) query = query.eq("property_id", propertyId);
@@ -68,8 +75,13 @@ export async function GET(request: NextRequest) {
   } else {
     query = query.not("status", "in", "(cancelled,no_show)");
   }
-  if (paymentStatus) query = query.eq("payment_status", paymentStatus);
+  if (paymentStatus === "paid") query = query.eq("payment_status", "fully_paid");
+  else if (paymentStatus === "unpaid") query = query.neq("payment_status", "fully_paid");
+  else if (paymentStatus) query = query.eq("payment_status", paymentStatus);
   if (source) query = query.eq("source", source);
+  if (dateOn && /^\d{4}-\d{2}-\d{2}$/.test(dateOn)) {
+    query = query.lte("check_in_date", dateOn).gt("check_out_date", dateOn);
+  }
   if (checkInFrom) query = query.gte("check_in_date", checkInFrom);
   if (checkInTo) query = query.lte("check_in_date", checkInTo);
   if (search) query = query.ilike("booking_ref", `%${search}%`);

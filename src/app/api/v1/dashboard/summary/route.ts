@@ -46,7 +46,9 @@ export async function GET(request: NextRequest) {
         b.check_in_date >= monthStart &&
         b.check_in_date < nextMonthStart
     );
-    const monthlyRevenue = monthlyBookings.reduce((s, b) => s + b.total_amount_centavos, 0);
+    const paidMonthlyBookings = monthlyBookings.filter((b) => b.payment_status === "fully_paid");
+    const unpaidMonthlyCount = monthlyBookings.length - paidMonthlyBookings.length;
+    const monthlyRevenue = paidMonthlyBookings.reduce((s, b) => s + b.total_amount_centavos, 0);
     const monthlyExpenses = db.expenses
       .filter((e) => e.expense_date >= monthStart && e.expense_date < nextMonthStart)
       .reduce((s, e) => s + e.amount_centavos, 0);
@@ -69,7 +71,8 @@ export async function GET(request: NextRequest) {
       check_outs_today: activeBookings.filter(
         (b) => b.check_out_date === today && (b.status === "confirmed" || b.status === "checked_in")
       ).length,
-      monthly_bookings_count: monthlyBookings.length,
+      monthly_bookings_count: paidMonthlyBookings.length,
+      monthly_unpaid_count: unpaidMonthlyCount,
       monthly_revenue_centavos: monthlyRevenue,
       monthly_net_revenue_centavos: monthlyRevenue,
       monthly_expenses_centavos: monthlyExpenses,
@@ -99,7 +102,7 @@ export async function GET(request: NextRequest) {
         .order("check_in_date", { ascending: true }),
       supabase
         .from("bookings")
-        .select("id, total_amount_centavos")
+        .select("id, payment_status, total_amount_centavos")
         .in("status", ["confirmed", "checked_in", "checked_out"])
         .gte("check_in_date", monthStart)
         .lt("check_in_date", nextMonthStart),
@@ -128,7 +131,9 @@ export async function GET(request: NextRequest) {
   }
 
   const monthlyBookings = monthBookingsRes.data ?? [];
-  const monthlyRevenue = monthlyBookings.reduce(
+  const paidMonthlyBookings = monthlyBookings.filter((b) => b.payment_status === "fully_paid");
+  const unpaidMonthlyCount = monthlyBookings.length - paidMonthlyBookings.length;
+  const monthlyRevenue = paidMonthlyBookings.reduce(
     (sum, b) => sum + (b.total_amount_centavos ?? 0),
     0
   );
@@ -151,7 +156,8 @@ export async function GET(request: NextRequest) {
     occupied_units_today: occupiedUnitsToday,
     check_ins_today: checkInsToday,
     check_outs_today: checkOutsToday,
-    monthly_bookings_count: monthlyBookings.length,
+    monthly_bookings_count: paidMonthlyBookings.length,
+    monthly_unpaid_count: unpaidMonthlyCount,
     monthly_revenue_centavos: monthlyRevenue,
     monthly_net_revenue_centavos: monthlyRevenue,
     monthly_expenses_centavos: monthlyExpenses,

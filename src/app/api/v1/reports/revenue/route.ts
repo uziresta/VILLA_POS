@@ -2,7 +2,7 @@ import type { NextRequest } from "next/server";
 import { apiError, mapDbError, ok, requireAuth } from "@/lib/api-helpers";
 import { isDemoMode, readDemoDb } from "@/lib/demo-store";
 import { buildTwoVillaAnalytics } from "@/lib/finance-kpis";
-import type { BookingStatus } from "@/lib/types";
+import type { BookingStatus, PaymentStatus } from "@/lib/types";
 
 export async function GET(request: NextRequest) {
   const sp = request.nextUrl.searchParams;
@@ -34,6 +34,7 @@ export async function GET(request: NextRequest) {
         id: b.id,
         property_id: b.property_id,
         status: b.status,
+        payment_status: b.payment_status,
         check_in_date: b.check_in_date,
         check_out_date: b.check_out_date,
         nights: b.nights,
@@ -66,7 +67,7 @@ export async function GET(request: NextRequest) {
 
   let bookingsQuery = supabase
     .from("bookings")
-    .select("id, property_id, status, check_in_date, check_out_date, nights, total_amount_centavos")
+    .select("id, property_id, status, payment_status, check_in_date, check_out_date, nights, total_amount_centavos")
     .gte("check_in_date", from)
     .lte("check_in_date", to);
   if (propertyId) bookingsQuery = bookingsQuery.eq("property_id", propertyId);
@@ -110,6 +111,7 @@ export async function GET(request: NextRequest) {
       id: b.id,
       property_id: b.property_id,
       status: b.status as BookingStatus,
+      payment_status: (b.payment_status ?? "unpaid") as PaymentStatus,
       check_in_date: b.check_in_date,
       check_out_date: b.check_out_date,
       nights: b.nights ?? 0,
