@@ -10,6 +10,7 @@ import {
   Copy,
   Download,
 } from "lucide-react";
+import { getManilaTodayIso } from "@/lib/money";
 
 interface PublicUnit {
   id: string;
@@ -49,8 +50,7 @@ function shiftMonth(ym: string, delta: number): string {
 }
 
 export default function PublicAvailabilityPage() {
-  const now = new Date();
-  const defaultYm = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
+  const defaultYm = getManilaTodayIso().slice(0, 7);
   const [month, setMonth] = useState(defaultYm);
   const [businessName, setBusinessName] = useState("Gold & Green Villas");
   const [units, setUnits] = useState<PublicUnit[]>([]);
@@ -141,7 +141,8 @@ export default function PublicAvailabilityPage() {
     month: "short",
     day: "numeric",
     year: "numeric",
-  }).format(now);
+    timeZone: "Asia/Manila",
+  }).format(new Date());
 
   return (
     <div className="min-h-screen bg-[#F5F4F0] px-4 py-8">

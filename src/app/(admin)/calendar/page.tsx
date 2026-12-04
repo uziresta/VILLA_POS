@@ -5,6 +5,7 @@ import Link from "next/link";
 import {
   Ban,
   CalendarPlus,
+  Camera,
   ChevronLeft,
   ChevronRight,
   Pencil,
@@ -303,6 +304,14 @@ export default function CalendarPage() {
           >
             <Ban className="h-3.5 w-3.5" /> Block Dates
           </button>
+
+          <Link
+            href="/availability"
+            target="_blank"
+            className="inline-flex items-center gap-1.5 rounded-full bg-[#1C1917] px-3.5 py-1.5 text-xs font-semibold text-white transition hover:bg-stone-800"
+          >
+            <Camera className="h-3.5 w-3.5" /> Screenshot View
+          </Link>
         </div>
       </div>
 

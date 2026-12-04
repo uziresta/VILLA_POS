@@ -7,6 +7,7 @@ import {
   BarChart3,
   Building2,
   CalendarDays,
+  Camera,
   ClipboardList,
   LayoutDashboard,
   LogOut,
@@ -241,6 +242,14 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
           </div>
 
           <div className="flex items-center gap-2">
+            <Link
+              href="/availability"
+              target="_blank"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-200 bg-white px-2.5 py-1.5 text-xs font-medium text-zinc-700 transition hover:bg-zinc-50"
+            >
+              <Camera className="h-3.5 w-3.5 text-zinc-500" aria-hidden="true" />
+              <span>Calendar Screenshot</span>
+            </Link>
             <Link
               href="/bookings?new=1"
               className="inline-flex items-center gap-1 rounded-lg bg-[#0F766E] px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-[#115E59]"
