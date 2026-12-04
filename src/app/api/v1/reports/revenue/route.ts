@@ -1,7 +1,50 @@
 import type { NextRequest } from "next/server";
 import { apiError, mapDbError, ok, requireAuth } from "@/lib/api-helpers";
 import { isDemoMode, readDemoDb } from "@/lib/demo-store";
+import {
+  CONFIRMED_REVENUE_BOOKING_STATUSES,
+  computePortfolioKpis,
+  reconcileBookingsAndPayments,
+  type KpiBookingInput,
+  type KpiExpenseInput,
+  type KpiPaymentInput,
+  type ReconcileBookingInput,
+} from "@/lib/finance-kpis";
 import { parseIsoDateUtc } from "@/lib/money";
+import type {
+  BookingStatus,
+  PaymentEntryType,
+  PaymentStatus,
+  PaymentVerificationStatus,
+} from "@/lib/types";
+
+function toSafeInt(value: unknown, fallback = 0): number {
+  const n = typeof value === "number" ? value : Number(value);
+  if (!Number.isFinite(n)) return fallback;
+  const truncated = Math.trunc(n);
+  return Number.isSafeInteger(truncated) ? truncated : fallback;
+}
+
+function toSafeNonNegInt(value: unknown, fallback = 0): number {
+  return Math.max(0, toSafeInt(value, fallback));
+}
+
+function normalizeCurrency(code: string | null | undefined): string {
+  return code && code.trim().length > 0 ? code.trim().toUpperCase() : "PHP";
+}
+
+function formatKpisPayload(kpis: ReturnType<typeof computePortfolioKpis>) {
+  return {
+    adr_centavos: kpis.adrCentavos,
+    revpar_centavos: kpis.revParCentavos,
+    occupancy_rate_percent: kpis.occupancyRatePercent,
+    average_length_of_stay: kpis.averageLengthOfStay,
+    cancellation_rate_percent: kpis.cancellationRatePercent,
+    nights_sold: kpis.nightsSold,
+    available_unit_nights: kpis.availableUnitNights,
+    gross_booked_centavos: kpis.grossBookedCentavos,
+  };
+}
 
 export async function GET(request: NextRequest) {
   const sp = request.nextUrl.searchParams;
@@ -76,10 +119,62 @@ export async function GET(request: NextRequest) {
       const row = byProp.get(e.property_id);
       if (row) row.expenses_centavos += e.amount_centavos;
     }
-    const totalDays = Math.max(1, Math.round((parseIsoDateUtc(to).getTime() - parseIsoDateUtc(from).getTime()) / 86_400_000) + 1);
-    const activeUnits = db.units.filter((u) => u.is_active).length;
+    const totalDays = Math.max(
+      1,
+      toSafeNonNegInt(
+        Math.round((parseIsoDateUtc(to).getTime() - parseIsoDateUtc(from).getTime()) / 86_400_000) + 1,
+        1
+      )
+    );
+    const activeUnits = toSafeNonNegInt(db.units.filter((u) => u.is_active).length);
     const nightsSold = Array.from(byProp.values()).reduce((s, r) => s + r.nights_sold, 0);
     const netRevenue = gross - refunds;
+
+    const periodBookings = db.bookings.filter(
+      (b) => b.check_in_date <= to && b.check_out_date >= from
+    );
+    const kpiBookings: KpiBookingInput[] = periodBookings.map((b) => ({
+      id: b.id,
+      booking_ref: b.booking_ref,
+      status: b.status,
+      nights: toSafeNonNegInt(b.nights),
+      currency_code: normalizeCurrency(b.currency_code),
+      total_amount_centavos: toSafeInt(b.total_amount_centavos),
+    }));
+    const kpiPayments: KpiPaymentInput[] = db.payments.map((p) => ({
+      id: p.id,
+      booking_id: p.booking_id,
+      entry_type: p.entry_type,
+      amount_centavos: toSafeInt(p.amount_centavos),
+      currency_code: normalizeCurrency(p.currency_code),
+      verification_status: p.verification_status,
+    }));
+    const kpiExpenses: KpiExpenseInput[] = periodExpenses.map((e) => ({
+      id: e.id,
+      amount_centavos: toSafeInt(e.amount_centavos),
+      currency_code: normalizeCurrency(e.currency_code),
+    }));
+
+    const portfolioKpis = computePortfolioKpis({
+      bookings: kpiBookings,
+      payments: kpiPayments,
+      expenses: kpiExpenses,
+      activeUnitCount: activeUnits,
+      periodDays: totalDays,
+      currencyCode: "PHP",
+    });
+
+    const reconcileBookings: ReconcileBookingInput[] = db.bookings.map((b) => ({
+      id: b.id,
+      booking_ref: b.booking_ref,
+      status: b.status,
+      currency_code: normalizeCurrency(b.currency_code),
+      total_amount_centavos: toSafeInt(b.total_amount_centavos),
+      deposit_required_centavos: toSafeInt(b.deposit_required_centavos),
+      payment_deadline: b.payment_deadline ?? null,
+      payment_status: b.payment_status,
+    }));
+    const reconciliation = reconcileBookingsAndPayments(reconcileBookings, kpiPayments);
 
     return ok({
       from,
@@ -94,6 +189,8 @@ export async function GET(request: NextRequest) {
       nights_sold: nightsSold,
       active_units_count: activeUnits,
       occupancy_rate_percent: activeUnits > 0 ? Math.min(100, Math.round((nightsSold / (totalDays * activeUnits)) * 1000) / 10) : 0,
+      kpis: formatKpisPayload(portfolioKpis),
+      reconciliation,
       expenses_by_category: Array.from(byCategory.entries()).map(([category, amount_centavos]) => ({
         category,
         amount_centavos,
@@ -123,9 +220,8 @@ export async function GET(request: NextRequest) {
   let bookingsQuery = supabase
     .from("bookings")
     .select(
-      "id, property_id, status, source, check_in_date, check_out_date, nights, total_amount_centavos, property:properties(id, code, name)"
+      "id, booking_ref, property_id, status, source, check_in_date, check_out_date, nights, currency_code, total_amount_centavos, deposit_required_centavos, payment_deadline, payment_status, property:properties(id, code, name)"
     )
-    .in("status", ["confirmed", "checked_in", "checked_out"])
     .lte("check_in_date", to)
     .gte("check_out_date", from);
 
@@ -133,7 +229,7 @@ export async function GET(request: NextRequest) {
 
   let paymentsQuery = supabase
     .from("payment_transactions")
-    .select("entry_type, amount_centavos, booking:bookings(property_id, source)")
+    .select("id, booking_id, entry_type, amount_centavos, currency_code, verification_status, booking:bookings(property_id, source)")
     .eq("verification_status", "verified")
     .gte("paid_at", `${from}T00:00:00+08:00`)
     .lte("paid_at", `${to}T23:59:59+08:00`);
@@ -145,7 +241,7 @@ export async function GET(request: NextRequest) {
 
   let expensesQuery = supabase
     .from("expenses")
-    .select("property_id, category, amount_centavos")
+    .select("id, property_id, category, amount_centavos, currency_code")
     .gte("expense_date", from)
     .lte("expense_date", to);
 
@@ -166,6 +262,31 @@ export async function GET(request: NextRequest) {
   if (unitsRes.error) return mapDbError(unitsRes.error);
   if (expensesRes.error) return mapDbError(expensesRes.error);
 
+  const allPeriodBookings = bookingsRes.data ?? [];
+  const confirmedBookings = allPeriodBookings.filter((b) =>
+    CONFIRMED_REVENUE_BOOKING_STATUSES.has(b.status as BookingStatus)
+  );
+
+  const periodBookingIds = allPeriodBookings.map((b) => b.id);
+  let reconcilePaymentsData: Array<{
+    id: string;
+    booking_id: string;
+    entry_type: string;
+    amount_centavos: number;
+    currency_code: string | null;
+    verification_status: string;
+  }> = [];
+
+  if (periodBookingIds.length > 0) {
+    const reconcilePaymentsRes = await supabase
+      .from("payment_transactions")
+      .select("id, booking_id, entry_type, amount_centavos, currency_code, verification_status")
+      .in("booking_id", periodBookingIds);
+
+    if (reconcilePaymentsRes.error) return mapDbError(reconcilePaymentsRes.error);
+    reconcilePaymentsData = reconcilePaymentsRes.data ?? [];
+  }
+
   let grossCollected = 0;
   let totalRefunds = 0;
   let totalExpenses = 0;
@@ -184,7 +305,7 @@ export async function GET(request: NextRequest) {
     }
   >();
 
-  for (const b of bookingsRes.data ?? []) {
+  for (const b of confirmedBookings) {
     const prop = Array.isArray(b.property) ? b.property[0] : b.property;
     const key = b.property_id;
     const entry = byProperty.get(key) ?? {
@@ -203,9 +324,19 @@ export async function GET(request: NextRequest) {
     byProperty.set(key, entry);
   }
 
+  const filteredPeriodPayments: KpiPaymentInput[] = [];
   for (const p of paymentsRes.data ?? []) {
     const bookingObj = Array.isArray(p.booking) ? p.booking[0] : p.booking;
     if (propertyId && bookingObj?.property_id !== propertyId) continue;
+
+    filteredPeriodPayments.push({
+      id: p.id,
+      booking_id: p.booking_id,
+      entry_type: p.entry_type as PaymentEntryType,
+      amount_centavos: toSafeInt(p.amount_centavos),
+      currency_code: normalizeCurrency(p.currency_code),
+      verification_status: p.verification_status as PaymentVerificationStatus,
+    });
 
     if (p.entry_type === "payment") {
       grossCollected += p.amount_centavos;
@@ -231,12 +362,17 @@ export async function GET(request: NextRequest) {
     }
   }
 
-  const totalDays =
-    Math.round(
-      (parseIsoDateUtc(to).getTime() - parseIsoDateUtc(from).getTime()) /
-        86_400_000
-    ) + 1;
-  const unitCount = (unitsRes.data ?? []).length;
+  const totalDays = Math.max(
+    1,
+    toSafeNonNegInt(
+      Math.round(
+        (parseIsoDateUtc(to).getTime() - parseIsoDateUtc(from).getTime()) /
+          86_400_000
+      ) + 1,
+      1
+    )
+  );
+  const unitCount = toSafeNonNegInt((unitsRes.data ?? []).length);
   const totalAvailableUnitNights = Math.max(1, totalDays * unitCount);
   const totalNightsSold = Array.from(byProperty.values()).reduce(
     (sum, item) => sum + item.nights_sold,
@@ -248,6 +384,49 @@ export async function GET(request: NextRequest) {
       : 0;
   const netRevenue = grossCollected - totalRefunds;
 
+  const kpiBookings: KpiBookingInput[] = allPeriodBookings.map((b) => ({
+    id: b.id,
+    booking_ref: b.booking_ref ?? b.id,
+    status: b.status as BookingStatus,
+    nights: toSafeNonNegInt(b.nights),
+    currency_code: normalizeCurrency(b.currency_code),
+    total_amount_centavos: toSafeInt(b.total_amount_centavos),
+  }));
+  const kpiExpenses: KpiExpenseInput[] = (expensesRes.data ?? []).map((e) => ({
+    id: e.id,
+    amount_centavos: toSafeInt(e.amount_centavos),
+    currency_code: normalizeCurrency(e.currency_code),
+  }));
+
+  const portfolioKpis = computePortfolioKpis({
+    bookings: kpiBookings,
+    payments: filteredPeriodPayments,
+    expenses: kpiExpenses,
+    activeUnitCount: unitCount,
+    periodDays: totalDays,
+    currencyCode: "PHP",
+  });
+
+  const reconcileBookings: ReconcileBookingInput[] = allPeriodBookings.map((b) => ({
+    id: b.id,
+    booking_ref: b.booking_ref ?? b.id,
+    status: b.status as BookingStatus,
+    currency_code: normalizeCurrency(b.currency_code),
+    total_amount_centavos: toSafeInt(b.total_amount_centavos),
+    deposit_required_centavos: toSafeInt(b.deposit_required_centavos),
+    payment_deadline: b.payment_deadline ?? null,
+    payment_status: (b.payment_status ?? "unpaid") as PaymentStatus,
+  }));
+  const reconcilePayments: KpiPaymentInput[] = reconcilePaymentsData.map((p) => ({
+    id: p.id,
+    booking_id: p.booking_id,
+    entry_type: p.entry_type as PaymentEntryType,
+    amount_centavos: toSafeInt(p.amount_centavos),
+    currency_code: normalizeCurrency(p.currency_code),
+    verification_status: p.verification_status as PaymentVerificationStatus,
+  }));
+  const reconciliation = reconcileBookingsAndPayments(reconcileBookings, reconcilePayments);
+
   return ok({
     from,
     to,
@@ -257,10 +436,12 @@ export async function GET(request: NextRequest) {
     net_revenue_centavos: netRevenue,
     total_expenses_centavos: totalExpenses,
     estimated_noi_centavos: netRevenue - totalExpenses,
-    bookings_count: (bookingsRes.data ?? []).length,
+    bookings_count: confirmedBookings.length,
     nights_sold: totalNightsSold,
     active_units_count: unitCount,
     occupancy_rate_percent: occupancyRatePercent,
+    kpis: formatKpisPayload(portfolioKpis),
+    reconciliation,
     expenses_by_category: Array.from(expensesByCategory.entries()).map(
       ([category, amount_centavos]) => ({ category, amount_centavos })
     ),

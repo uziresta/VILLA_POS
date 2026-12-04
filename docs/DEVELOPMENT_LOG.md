@@ -2,11 +2,15 @@
 
 **Repository:** `https://github.com/uziresta/VILLA_POS` (`main`)  
 **Last Verified Commit:** `2938dc0`  
-**Last Updated:** 2026-12-03
+**Last Updated:** 2026-12-04
 
 ---
 
 ## Completed Implementation
+
+### Dashboard FB Follow-Up Queue & Reports KPIs / Reconciliation (2026-12-04)
+- Wired `buildFbFollowUpQueue()` into `GET /api/v1/dashboard/summary` (Demo + Live Supabase modes) and added `src/components/FollowUpQueueCard.tsx` to `/` with priority/type badges, Messenger draft previews, and 1-click Copy FB Message.
+- Wired `computePortfolioKpis()` & `reconcileBookingsAndPayments()` into `GET /api/v1/reports/revenue` (Demo + Live Supabase modes), added `src/components/ReconciliationAlertsCard.tsx`, and upgraded `/reports` with ADR, RevPAR, Occupancy Rate, Avg Stay, Cancellation Rate, and `MASTER.md` UI primitives.
 
 ### Phase 1 — MVP (`6fb7a9e`)
 - Scaffolded Next.js 15 (App Router, TypeScript, Tailwind CSS v4) + Supabase SSR auth + Vitest.

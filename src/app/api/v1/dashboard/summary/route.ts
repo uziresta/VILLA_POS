@@ -1,6 +1,8 @@
 import type { NextRequest } from "next/server";
 import { ok, requireAuth } from "@/lib/api-helpers";
 import { enrichBooking, isDemoMode, readDemoDb } from "@/lib/demo-store";
+import { buildFbFollowUpQueue } from "@/lib/followup-queue";
+import type { Booking } from "@/lib/types";
 
 function getManilaTodayIso(): string {
   return new Intl.DateTimeFormat("en-CA", {
@@ -57,6 +59,13 @@ export async function GET(request: NextRequest) {
       }
     }
 
+    const nowIso = new Date().toISOString();
+    const followUpQueue = buildFbFollowUpQueue({
+      bookings: activeBookings,
+      todayIso: today,
+      nowIso,
+    });
+
     return ok({
       date: today,
       total_properties: db.properties.filter((p) => p.is_active).length,
@@ -75,6 +84,7 @@ export async function GET(request: NextRequest) {
       upcoming_reservations: activeBookings.filter((b) => b.check_in_date >= today).slice(0, 10),
       recent_activity: db.auditLogs.slice(0, 10),
       alerts: demoAlerts,
+      follow_up_queue: followUpQueue,
     });
   }
 
@@ -100,7 +110,7 @@ export async function GET(request: NextRequest) {
     supabase
       .from("bookings")
       .select(
-        "id, booking_ref, status, payment_status, check_in_date, check_out_date, rentable_unit_id, total_amount_centavos, hold_expires_at, guest:guests(full_name), rentable_unit:rentable_units(name), property:properties(name)"
+        "id, booking_ref, status, payment_status, check_in_date, check_out_date, rentable_unit_id, total_amount_centavos, deposit_required_centavos, hold_expires_at, guest:guests(full_name), rentable_unit:rentable_units(name), property:properties(name)"
       )
       .in("status", ["pending", "confirmed", "checked_in"])
       .order("check_in_date", { ascending: true }),
@@ -183,6 +193,25 @@ export async function GET(request: NextRequest) {
     .filter((b) => b.check_in_date >= today)
     .slice(0, 10);
 
+  const pickFirst = <T,>(val: T | T[] | null | undefined): T | undefined => {
+    if (Array.isArray(val)) return val[0];
+    return val ?? undefined;
+  };
+
+  const normalizedBookings = bookings.map((b) => ({
+    ...b,
+    deposit_required_centavos: b.deposit_required_centavos ?? 0,
+    guest: pickFirst(b.guest),
+    rentable_unit: pickFirst(b.rentable_unit),
+    property: pickFirst(b.property),
+  })) as unknown as Booking[];
+
+  const followUpQueue = buildFbFollowUpQueue({
+    bookings: normalizedBookings,
+    todayIso: today,
+    nowIso,
+  });
+
   return ok({
     date: today,
     total_properties: totalProperties,
@@ -200,5 +229,6 @@ export async function GET(request: NextRequest) {
     upcoming_reservations: upcomingReservations,
     recent_activity: auditRes.data ?? [],
     alerts,
+    follow_up_queue: followUpQueue,
   });
 }

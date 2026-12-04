@@ -1,6 +1,6 @@
 # Next Tasks & Priorities — Gold & Green Villas (VILLA_POS)
 
-**Last Updated:** 2026-12-03
+**Last Updated:** 2026-12-04
 
 ## Priority 1 — Production Go-Live (Supabase + Vercel)
 1. Provision a Supabase project (Singapore region) and run migrations in order:
@@ -14,9 +14,9 @@
 5. Put `https://<your-vercel-domain>/availability` into your Facebook Page bio/auto-reply.
 
 ## Priority 2 — Optional UX Enhancements
-- Wire `buildFbFollowUpQueue()` (`src/lib/followup-queue.ts`) onto the Dashboard (`/`) as a "Today's FB Follow-Up Queue" widget with 1-click Copy FB Reminder buttons.
-- Wire `computePortfolioKpis()` & `reconcileBookingsAndPayments()` (`src/lib/finance-kpis.ts`) into `/reports` for ADR, RevPAR, and payment reconciliation alerts.
-- Apply Tropical Luxury Resort styling polish to secondary pages (`/bookings`, `/payments`, `/properties`, `/fb-intake`) to match `/` and `/calendar`.
+- ~~Wire `buildFbFollowUpQueue()` (`src/lib/followup-queue.ts`) onto the Dashboard (`/`) as a "Today's FB Follow-Up Queue" widget with 1-click Copy FB Reminder buttons.~~ (Done)
+- ~~Wire `computePortfolioKpis()` & `reconcileBookingsAndPayments()` (`src/lib/finance-kpis.ts`) into `/reports` for ADR, RevPAR, and payment reconciliation alerts.~~ (Done)
+- Apply `design-system/villa-pos/MASTER.md` polish to remaining secondary admin pages (`/operations`, `/messages`, `/staff`, `/settings`, `/activity-log`).
 
 ## Priority 3 — Scheduled Maintenance & Dependency Upgrades (Owner Approval Required)
 - Evaluate major upgrades for `next` (15 → 16) and `zod` (3 → 4) to resolve `npm audit` advisories.

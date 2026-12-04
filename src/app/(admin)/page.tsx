@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import { formatPhp } from "@/lib/money";
 import { BookingStatusBadge, PaymentStatusBadge } from "@/components/StatusBadge";
+import { FollowUpQueueCard } from "@/components/FollowUpQueueCard";
 import {
   AlertBanner,
   BTN_PRIMARY,
@@ -23,6 +24,7 @@ import {
   LoadingState,
   PageHeader,
 } from "@/components/ui";
+import type { FollowUpQueueItem } from "@/lib/followup-queue";
 import type { BookingStatus, PaymentStatus } from "@/lib/types";
 
 interface DashboardData {
@@ -59,6 +61,7 @@ interface DashboardData {
     created_at: string;
   }>;
   alerts: Array<{ type: string; message: string; booking_id?: string }>;
+  follow_up_queue?: FollowUpQueueItem[];
 }
 
 export default function DashboardPage() {
@@ -137,6 +140,9 @@ export default function DashboardPage() {
           ))}
         </div>
       )}
+
+      {/* Today's FB Follow-Up Queue */}
+      <FollowUpQueueCard items={data.follow_up_queue ?? []} />
 
       {/* Main 12-col Split: Upcoming Stays (8) + Recent Activity (4) */}
       <div className="grid items-start gap-6 lg:grid-cols-12">
