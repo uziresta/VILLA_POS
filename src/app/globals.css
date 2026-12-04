@@ -2,41 +2,64 @@
 
 :root {
   color-scheme: light;
-  --bg-canvas: #f8f8f7;
+  --bg-canvas: #f6f3ec;
   --bg-surface: #ffffff;
-  --bg-subtle: #f4f4f2;
-  --border-default: #e4e4e0;
-  --ink-primary: #18181b;
-  --ink-secondary: #52525b;
-  --ink-muted: #71717a;
-  --brand-primary: #0f766e;
-  --brand-hover: #115e59;
-  --accent-gold: #a16207;
+  --bg-subtle: #efeae0;
+  --bg-rail: #13312a;
+  --bg-rail-active: #1e493f;
+  --border-default: #e2dace;
+  --border-strong: #cfc5b4;
+  --ink-primary: #192622;
+  --ink-secondary: #4a5a54;
+  --ink-muted: #65746e;
+  --brand-primary: #0f6e61;
+  --brand-hover: #0c594f;
+  --accent-gold: #a6721b;
+  --accent-gold-soft: #fdf3dc;
+  --accent-green-soft: #e0f3ed;
+}
+
+html {
+  scrollbar-color: #cfc5b4 #f6f3ec;
+  scrollbar-width: thin;
 }
 
 body {
   background-color: var(--bg-canvas);
   color: var(--ink-primary);
   font-family: var(--font-sans), ui-sans-serif, system-ui, -apple-system, sans-serif;
-  font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+  caret-color: var(--brand-primary);
+}
+
+::selection {
+  background-color: #d8e9e3;
+  color: #13312a;
+}
+
+a {
+  text-underline-offset: 3px;
 }
 
 .font-display {
   font-family: var(--font-heading), Georgia, "Times New Roman", serif;
 }
 
+.font-mono {
+  font-family: var(--font-mono), ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
 .tabular-nums {
   font-variant-numeric: tabular-nums;
 }
 
-/* Consistent accessible focus styling for form controls */
+/* Consistent accessible focus styling themed to cypress emerald */
 input:focus-visible,
 select:focus-visible,
 textarea:focus-visible,
 button:focus-visible,
 a:focus-visible {
-  outline: 2px solid rgba(15, 118, 110, 0.35);
-  outline-offset: 1px;
+  outline: 2px solid rgba(15, 110, 97, 0.45);
+  outline-offset: 2px;
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -1,0 +1,38 @@
+{
+  "schema": 1,
+  "name": "Gold & Green Villas — Front-Desk Folio",
+  "mode": "operate",
+  "seedReference": "seed:6d50b64d9932733d",
+  "direction": "Resort Front-Desk Folio",
+  "tokens": {
+    "colors": {
+      "bg-canvas": "#f6f3ec",
+      "bg-surface": "#ffffff",
+      "bg-subtle": "#efeae0",
+      "bg-rail": "#13312a",
+      "bg-rail-active": "#1e493f",
+      "border-default": "#e2dace",
+      "border-strong": "#d4cbb9",
+      "ink-primary": "#192622",
+      "ink-secondary": "#4a5a54",
+      "ink-muted": "#65746e",
+      "brand-primary": "#0f6e61",
+      "brand-hover": "#0c594f",
+      "accent-gold": "#a6721b",
+      "accent-gold-soft": "#fdf6e7",
+      "accent-green-soft": "#eaf6f2"
+    },
+    "fonts": {
+      "sans": "Work Sans, ui-sans-serif, system-ui, sans-serif",
+      "mono": "DM Mono, ui-monospace, SFMono-Regular, monospace",
+      "heading-poster": "Playfair Display, Georgia, serif"
+    },
+    "shadows": {
+      "folio-card": "0 1px 2px rgba(19, 49, 42, 0.04)"
+    },
+    "focus": {
+      "ring": "2px solid rgba(15, 110, 97, 0.45)",
+      "offset": "2px"
+    }
+  }
+}

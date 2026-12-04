@@ -1,10 +1,18 @@
 import type { Metadata } from "next";
-import { Inter, Playfair_Display } from "next/font/google";
+import { DM_Mono, Playfair_Display, Work_Sans } from "next/font/google";
 import "./globals.css";
 
-const inter = Inter({
+const workSans = Work_Sans({
   subsets: ["latin"],
   variable: "--font-sans",
+  weight: ["400", "500", "600", "700"],
+  display: "swap",
+});
+
+const dmMono = DM_Mono({
+  subsets: ["latin"],
+  variable: "--font-mono",
+  weight: ["400", "500"],
   display: "swap",
 });
 
@@ -16,8 +24,8 @@ const playfair = Playfair_Display({
 });
 
 export const metadata: Metadata = {
-  title: "Gold & Green Villas — Property & Booking Admin",
-  description: "Tropical luxury private villa booking and operations dashboard",
+  title: "Gold & Green Villas — Front-Desk Folio",
+  description: "Two-villa booking calendar, payment verification, and financial ledger",
 };
 
 export default function RootLayout({
@@ -26,7 +34,10 @@ export default function RootLayout({
   children: React.ReactNode;
 }) {
   return (
-    <html lang="en" className={`${inter.variable} ${playfair.variable}`}>
+    <html
+      lang="en"
+      className={`${workSans.variable} ${dmMono.variable} ${playfair.variable}`}
+    >
       <body className="min-h-screen antialiased">{children}</body>
     </html>
   );
